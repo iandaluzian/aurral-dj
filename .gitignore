@@ -1,0 +1,5 @@
+# Données personnelles : jamais dans le dépôt
+*.json
+!manifest.json
+*.zip
+.env

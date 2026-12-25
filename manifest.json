@@ -1,0 +1,53 @@
+{
+  "id": "aurral-dj",
+  "name": "DJ",
+  "version": "0.3.1",
+  "api": 2,
+  "requires": [
+    "pages",
+    "homePages",
+    "userAccess"
+  ],
+  "description": "Builds listening sessions in short blocks of songs that fit together, mixing your favourites with new finds. Nothing is downloaded.",
+  "repository": "https://github.com/iandaluzian/aurral-dj",
+  "uses": [
+    "api.deezer.com (artist and song names only)",
+    "Your plays",
+    "Your Spotify export, if you add it"
+  ],
+  "test": true,
+  "actions": [
+    {
+      "id": "start",
+      "label": "Start a new session",
+      "target": "page"
+    },
+    {
+      "id": "more",
+      "label": "More like this",
+      "target": "page"
+    },
+    {
+      "id": "never",
+      "label": "Never this artist",
+      "target": "page",
+      "confirm": {
+        "title": "Stop playing this artist?",
+        "message": "DJ will no longer build blocks around this artist or pick their songs."
+      }
+    },
+    {
+      "id": "allow",
+      "label": "Allow again",
+      "target": "page"
+    }
+  ],
+  "pages": {
+    "home": {
+      "title": "DJ",
+      "page": "home",
+      "description": "Sessions built from your taste."
+    }
+  },
+  "userAccess": true
+}
