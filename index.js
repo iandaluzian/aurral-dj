@@ -1,7 +1,7 @@
 // DJ pour Aurral : construit une session en blocs de 5 titres qui vont ensemble.
 // Un bloc = un thème, un titre d'ancrage connu, puis surtout des découvertes.
 // La session devient une playlist créée SANS téléchargement : Aurral lit les titres
-// absents de la bibliothèque en aperçu (complet si yt-dlp est actif).
+// absents de la bibliothèque en aperçu (selon ses réglages).
 import { mkdir, readdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 

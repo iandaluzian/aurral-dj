@@ -4,12 +4,11 @@
 
 DJ joue de petits blocs de titres qui vont ensemble : un titre que tu connais, surtout des découvertes, puis un nom familier. Une session compte 12 blocs de 5 titres, et chaque bloc dit pourquoi il a été choisi. C'est le DJ de Spotify, sans la voix.
 
-Rien n'est téléchargé. Les titres que tu n'as pas sont lus en aperçu par Aurral.
+Rien n'est téléchargé. Les titres que tu n'as pas sont lus en aperçu par Aurral : extraits ou titres complets, selon tes réglages Aurral.
 
 ## Ce qu'il faut
 
 - Aurral 3.5.2 ou plus récent, sous Docker, avec un compte admin
-- yt-dlp activé dans **Settings > Downloads > yt-dlp**, pour des titres complets au lieu d'extraits
 - Facultatif mais conseillé : ton historique Spotify (étape 2)
 
 Les commandes supposent que le conteneur s'appelle `aurral`. À vérifier avec `docker ps`.
@@ -58,7 +57,11 @@ Tes fichiers Spotify restent sur ton serveur. DJ n'envoie à la recherche publiq
 |---|---|
 | Aurral n'arrive pas à installer depuis le lien | Le conteneur doit pouvoir joindre `github.com`. |
 | « Not added » sous l'historique Spotify | Le nom du dossier doit être exactement ton nom d'utilisateur Aurral. |
-| Seulement de courts extraits | Active yt-dlp dans Aurral. |
+| Seulement de courts extraits | Cela dépend des réglages d'aperçu d'Aurral, pas de DJ. |
 | « Couldn't reach Deezer » | Le conteneur n'a pas accès à Internet, ou un VPN ou pare-feu bloque `api.deezer.com`. |
 
 Aurral cherche les mises à jour une fois par jour et les propose dans **Settings > Plugins**. Pour enlever DJ, utilise **Remove** sur sa page dans **Settings > Plugins** ; cela supprime aussi les fichiers Spotify copiés.
+
+## Licence
+
+[MIT](LICENSE). Projet personnel et non commercial, sans lien avec Spotify, Deezer ou Aurral. Leurs noms appartiennent à leurs propriétaires. Les recommandations viennent de l'API publique de Deezer, dont les conditions s'appliquent à ton usage.

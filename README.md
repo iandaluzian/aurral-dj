@@ -4,12 +4,11 @@
 
 DJ plays short blocks of songs that fit together: a song you know, then mostly new ones, then a familiar name. Each session has 12 blocks of 5 songs, and each block says why it was picked. It works like Spotify's DJ, without the voice.
 
-Nothing is downloaded. Songs you don't own play as Aurral previews.
+Nothing is downloaded. Songs you don't own play as Aurral previews: short clips or full songs, depending on your Aurral settings.
 
 ## What you need
 
 - Aurral 3.5.2 or newer, running in Docker, with an admin account
-- yt-dlp turned on in **Settings > Downloads > yt-dlp**, to hear full songs instead of short clips
 - Optional but recommended: your Spotify history (step 2)
 
 The commands assume your container is called `aurral`. Check with `docker ps`.
@@ -58,7 +57,11 @@ Your Spotify files stay on your server. DJ sends only artist names, song titles 
 |---|---|
 | Aurral can't install from the link | Aurral's container must be able to reach `github.com`. |
 | "Not added" under your Spotify history | The folder name must match your Aurral username exactly. |
-| Only short clips play | Turn on yt-dlp in Aurral. |
+| Only short clips play | That depends on Aurral's own preview settings, not on DJ. |
 | "Couldn't reach Deezer" | Aurral's container has no internet access, or a VPN or firewall blocks `api.deezer.com`. |
 
 Aurral looks for updates once a day and offers them in **Settings > Plugins**. To remove DJ, use **Remove** on its page in **Settings > Plugins**; this also deletes the Spotify files you copied.
+
+## License
+
+[MIT](LICENSE). This is a personal, non-commercial project, not affiliated with Spotify, Deezer or Aurral. Their names belong to their owners. Recommendations come from Deezer's public API, whose terms apply to your use.
