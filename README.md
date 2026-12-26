@@ -1,10 +1,10 @@
 # DJ for Aurral
 
-*[Version française](README.fr.md)*
+_[Version française](README.fr.md)_
 
-DJ plays short blocks of songs that fit together: a song you know, then mostly new ones, then a familiar name. Each session has 12 blocks of 5 songs, and each block says why it was picked. It works like Spotify's DJ, without the voice.
+DJ plays short blocks of songs that fit together: a song you know, then mostly new ones, then a familiar name. Each session has 5 blocks of 5 songs, and each block says why it was picked. It works like Spotify's DJ, without the voice.
 
-Nothing is downloaded. Songs you don't own play as Aurral previews: short clips or full songs, depending on your Aurral settings.
+Nothing is downloaded. Songs you don't own play as Aurral previews, in full when Aurral can find them on YouTube. DJ checks each song before adding it, and replaces the ones that would only play as a short clip.
 
 ## What you need
 
@@ -17,7 +17,7 @@ The commands assume your container is called `aurral`. Check with `docker ps`.
 
 1. In Aurral, open **Settings > Plugins** (under **Server**, not **My plugins**) and select **Install from link**.
 2. Paste `https://github.com/iandaluzian/aurral-dj`, select **Check**, then install.
-3. Open **DJ**, turn it on and press **Test**. It should say "Connected to Deezer".
+3. Open **DJ**, turn it on and press **Test**. It should say "connected" for Deezer, ListenBrainz and ReccoBeats. Only Deezer is required.
 
 ## 2. Add your Spotify history
 
@@ -39,26 +39,29 @@ Each Aurral user has their own folder, so several people can use DJ on one serve
 
 ## 3. Play
 
-Open **Library > DJ** and press **Start**. DJ opens a playlist: press play there, and don't use shuffle, or the blocks get mixed up.
+Open **Library > DJ** and press **Start**. DJ opens a playlist: press play there. DJ turns shuffle off, so the blocks stay in order.
 
 - **Artist, genre or mood**: leave it empty for a surprise, or type `Steely Dan` or `reggae`.
 - **New music**: how much you want to discover.
-- **More like this** / **Never this artist**: on each block.
+- **Next block**: jump to the first song of the next block.
+- **More like this** / **Never this artist** / **Bad mix**: on each block. Songs of a bad mix, and songs you skip early, stay away for 60 days.
+- **Playback**: how many recent songs played in full. **Check playback** tests 24 songs and explains what went wrong.
 
 A new session replaces the previous DJ playlist, so save the songs you like first.
 
 ## Privacy
 
-Your Spotify files stay on your server. DJ sends only artist names, song titles and what you type to Deezer's public search. Spotify's files also contain your IP addresses; DJ never uses them.
+Your Spotify files stay on your server. DJ sends only artist names, song titles and what you type to Deezer's public search, and only artist names and titles of popular songs to ListenBrainz, to learn which songs people play together. ReccoBeats only gets public song codes (ISRC), to give their tempo, key and energy. None of them is told when or how often you play something. What you skip and what plays in full is only kept on your server. Spotify's files also contain your IP addresses; DJ never uses them.
 
 ## If something goes wrong
 
-| Problem | Fix |
-|---|---|
-| Aurral can't install from the link | Aurral's container must be able to reach `github.com`. |
-| "Not added" under your Spotify history | The folder name must match your Aurral username exactly. |
-| Only short clips play | That depends on Aurral's own preview settings, not on DJ. |
-| "Couldn't reach Deezer" | Aurral's container has no internet access, or a VPN or firewall blocks `api.deezer.com`. |
+| Problem                                | Fix                                                                                                                                                                                                                                  |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Aurral can't install from the link     | Aurral's container must be able to reach `github.com`.                                                                                                                                                                               |
+| "Not added" under your Spotify history | The folder name must match your Aurral username exactly.                                                                                                                                                                             |
+| Only short clips play                  | In Aurral, check that yt-dlp is on in **Settings > Downloads**. Then open DJ and press **Check playback**. If most songs are refused or slow, YouTube is limiting your server or its VPN: wait 15 minutes, then try another network. |
+| Next block does nothing                | Start the DJ playlist first. In **Settings > Plugins > DJ**, DJ must be allowed to control playback.                                                                                                                                 |
+| "Couldn't reach Deezer"                | Aurral's container has no internet access, or a VPN or firewall blocks `api.deezer.com`.                                                                                                                                             |
 
 Aurral looks for updates once a day and offers them in **Settings > Plugins**. To remove DJ, use **Remove** on its page in **Settings > Plugins**; this also deletes the Spotify files you copied.
 

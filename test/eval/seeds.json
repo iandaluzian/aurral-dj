@@ -1,0 +1,14 @@
+[
+  { "name": "Vulfpeck", "genre": "funk" },
+  { "name": "CASIOPEA", "genre": "fusion japonaise" },
+  { "name": "Steely Dan", "genre": "rock des années 70" },
+  { "name": "Extreme", "genre": "hard rock" },
+  { "name": "Steel Pulse", "genre": "roots reggae" },
+  { "name": "King Tubby", "genre": "dub" },
+  { "name": "MF DOOM", "genre": "hip-hop des années 90" },
+  { "name": "IAM", "genre": "rap français" },
+  { "name": "Massive Attack", "genre": "trip-hop" },
+  { "name": "Evan Call", "genre": "musique d'anime" },
+  { "name": "Borislav Slavov", "genre": "musique de jeu" },
+  { "name": "Yorushika", "genre": "J-pop" }
+]

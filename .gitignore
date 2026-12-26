@@ -1,5 +1,16 @@
 # Données personnelles : jamais dans le dépôt
 *.json
 !manifest.json
+!package.json
+!package-lock.json
+!biome.json
+!tsconfig.json
+!test/fixtures/*.json
+!test/eval/seeds.json
+!test/eval/tastes.json
 *.zip
 .env
+# Outils et fichiers produits
+node_modules/
+.cache/
+dist/

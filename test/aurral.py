@@ -1,8 +1,9 @@
 """Vérifie toutes les actions du plugin par l'API d'Aurral. Lancé par aurral.sh."""
-import glob, json, os, secrets, shutil, sys, time
-import urllib.error, urllib.request
+import glob, json, os, secrets, shutil, subprocess, sys, time
+import urllib.error, urllib.parse, urllib.request
 
 port, data, history = sys.argv[1:4]
+library = f"{os.path.dirname(data)}/library"
 opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 token = None
 
@@ -35,10 +36,56 @@ def start(request=""):
     return action("start", sectionId="start", values={"request": request, "discovery": "balanced"})
 
 
+# Aurral supprime par une file d'attente : attendre, 15 s au plus
+def deleted(playlist):
+    for _ in range(30):
+        if call("GET", f"/playlists/jobs/{playlist}")[0] == 404:
+            return True
+        time.sleep(0.5)
+    return False
+
+
+# Fichiers muets de 5 s aux titres les plus connus d'un artiste : l'ancrage du bloc en fait partie
+def fill_library(artist):
+    with urllib.request.urlopen("https://api.deezer.com/search/artist?limit=1&q=" + urllib.parse.quote(artist)) as answer:
+        found = json.load(answer)["data"][0]["id"]
+    with urllib.request.urlopen(f"https://api.deezer.com/artist/{found}/top?limit=50") as answer:
+        songs = json.load(answer)["data"]
+    folder = f"{library}/{artist}/Album"
+    os.makedirs(folder)
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "anullsrc=r=8000:cl=mono", "-t", "5", f"{folder}/0.mp3"], check=True)
+    for i, song in enumerate(songs, 1):
+        tags = {"artist": artist, "album_artist": artist, "album": "Album", "title": song["title"], "track": i}
+        pairs = [part for name, value in tags.items() for part in ("-metadata", f"{name}={value}")]
+        subprocess.run(["ffmpeg", "-v", "error", "-i", f"{folder}/0.mp3", "-c", "copy", *pairs, f"{folder}/{i}.mp3"], check=True)
+    os.remove(f"{folder}/0.mp3")
+    call("POST", "/library/refresh", {"mode": "full"})
+    for _ in range(180):  # Aurral complète les fiches en ligne : parfois plus de 30 s
+        artists = call("GET", f"/library/artists?limit=100&offset=0&t={time.time()}")[1]
+        if artists and call("GET", "/library/refresh")[1]["jobId"] is None:
+            return True
+        time.sleep(0.5)
+    return False
+
+
+# Sauf les pochettes de playlists, qu'Aurral dessine lui-même
+def library_files():
+    files = glob.glob(f"{library}/**/*", recursive=True)
+    return sorted(f for f in files if not (f.startswith(f"{library}/_playlists/") and f.endswith(".webp")))
+
+
 def sections():
     status, page = call("GET", "/plugins/aurral-dj/page?key=home")
     check("page", status == 200, page)
     return {section["id"]: section for section in page["sections"]}
+
+
+def saved_session():
+    return json.load(open(glob.glob(f"{data}/plugin-data/aurral-dj/users/*/state.json")[0]))["session"]
+
+
+def block_songs(index):
+    return saved_session()["blocks"][index]["tracks"]
 
 
 for _ in range(60):
@@ -61,6 +108,8 @@ result = start("zxqwv plorf")
 check("demande absurde : erreur claire", "Not enough" in str(result[1]), result)
 result = start("reggae")
 check("genre", result[0] == 200, result)
+result = start("bossa nova")
+check("autre genre", result[0] == 200, result)
 
 if history:
     folder = f"{data}/plugin-data/aurral-dj/spotify/tester/export"
@@ -71,10 +120,28 @@ if history:
     began = time.time()
     result = start()
 else:
+    check("bibliothèque de test lue par Aurral", fill_library("Steely Dan"))
     began = time.time()
     result = start("Steely Dan")
-check(f"session en {time.time() - began:.0f} s", result[0] == 200, result)
+elapsed = time.time() - began
+check(f"session en {elapsed:.0f} s", result[0] == 200 and elapsed < 90, result)
+stub = os.environ.get("STUB_PREVIEWS")
+message = result[1]["message"]
+check("message : " + message, ("short clips" in message) == (not stub))
 first = result[1]["destination"]["playlistId"]
+
+if history:
+    # La session suivante se prépare après la réponse, puis sert au Start d'après
+    for _ in range(120):
+        with open(f"{data}/logs/aurral.log") as log:
+            if any("next {" in line for line in log):
+                break
+        time.sleep(0.5)
+    check("session suivante préparée", bool(glob.glob(f"{data}/plugin-data/aurral-dj/users/*/next.json")))
+    began = time.time()
+    result = start()
+    check(f"session préparée en {time.time() - began:.0f} s", result[0] == 200 and time.time() - began < 30, result)
+    first = result[1]["destination"]["playlistId"]
 
 items = sections()["session"]["items"]
 _, tracks = call("GET", f"/playlists/jobs/{first}?limit=100")
@@ -82,13 +149,65 @@ reasons = [track["reason"] for track in tracks]
 order = [name for i, name in enumerate(reasons) if i == 0 or name != reasons[i - 1]]
 check(f"ordre des blocs ({len(items)} blocs, {len(tracks)} titres)", order == [item["title"] for item in items])
 
+files = library_files()
+saved = json.load(open(glob.glob(f"{data}/plugin-data/aurral-dj/users/*/state.json")[0]))
+songs = [song for block in saved["session"]["blocks"] for song in block["tracks"]]
+if stub:
+    # La règle de test/stub-preview.ts : ces titres n'ont pas de version entière
+    missing = [song for song in songs if song["status"] == "full" and sum(map(ord, song["title"])) % 5 == 0]
+    check("aucun titre vérifié sans version entière", not missing, missing)
+else:
+    check("la page dit quoi vérifier", any(item["id"] == "previews" for item in sections()["playback"]["items"]))
+if not history:
+    owned = [song for song in songs if song["status"] == "library"]
+    check("titre de la bibliothèque reconnu", any(song["artist"] == "Steely Dan" for song in owned), saved["session"])
+
+names = [song["title"].lower() for song in songs]
+check("aucun titre répété", len(set(names)) == len(names), sorted(names))
+
 seed = next(item for item in items if item["actions"])["actions"][0]["payload"]
 result = action("more", payload=seed)
 check("More like this", result[0] == 200, result)
-time.sleep(2)
-check("ancienne playlist remplacée", call("GET", f"/playlists/jobs/{first}")[0] == 404)
+check("ancienne playlist remplacée", deleted(first))
+check("lecture pas encore mesurée", sections()["playback"]["items"][0]["title"] == "Not measured")
+mark = {"payload": {"at": None, "block": 0}, "values": {"why": "familiar", "note": "test"}}
+mark["payload"] = next(a for a in sections()["session"]["items"][0]["actions"] if a["id"] == "misfit")["payload"]
+result = action("misfit", **mark)
+check("Bad mix", result[0] == 200, result)
+marked = sections()["marked"]["items"]
+check("bloc marqué affiché", len(marked) == 1 and "Too familiar" in marked[0]["label"] and "Note: test" in marked[0]["value"], marked)
+result = action("misfit", payload=mark["payload"])
+check("Bad mix sans raison", result[0] == 200, result)
+# Sans l'historique des sessions, seule la marque peut écarter ces titres
+state_file = glob.glob(f"{data}/plugin-data/aurral-dj/users/*/state.json")[0]
+saved = json.load(open(state_file))
+saved["recent"] = []
+json.dump(saved, open(state_file, "w"))
+marked_songs = {(song["artist"], song["title"]) for song in block_songs(0)}
+result = action("more", payload=seed)
+check("session après Bad mix", result[0] == 200, result)
+again = {(song["artist"], song["title"]) for i in range(len(saved_session()["blocks"])) for song in block_songs(i)}
+check("titres du bloc marqué absents", not marked_songs & again, marked_songs & again)
+result = action("check")
+check("Check playback", result[0] == 200 and result[1]["message"].startswith("24 songs"), result)
+# Aurral écrit les messages d'un plugin dans son fichier journal, pas sur la console
+with open(f"{data}/logs/aurral.log") as log:
+    lines = [json.loads(line)["msg"] for line in log if "session {" in line]
+print("\n".join(lines))
+check("une ligne de journal par session", len(lines) == (6 if history else 5), lines)
+for line in map(lambda text: json.loads(text.removeprefix("session ")), lines):
+    if stub:  # un titre reste sans vérification seulement quand le nombre de recherches est atteint
+        check("titres sans vérification : le strict reste", line["lookups"] <= 35 and (line["unknown"] == 0 or line["lookups"] == 35), line)
+# Sans yt-dlp, Aurral refuse sans chercher ; avec la doublure, il répond en 300 ms
+expected = "0 refused, 0 not reached" if stub else "Refused at once after 0 lookups"
+check("diagnostic : " + result[1]["message"], expected in result[1]["message"], expected)
+check("diagnostic gardé sur la page", sections()["playback"]["items"][-1]["detail"] == result[1]["message"])
 action("never", payload={"name": seed["name"]})
 check("Never this artist", "blocked" in sections())
 action("allow", payload={"name": seed["name"]})
 check("Allow again", "blocked" not in sections())
 check("aucun téléchargement", call("GET", "/playlists/wanted") == (200, []))
+check("bibliothèque inchangée", library_files() == files, set(library_files()) ^ set(files))
+# En dernier : une panne d'un service extérieur ne cache pas le reste
+for line in map(lambda text: json.loads(text.removeprefix("session ")), lines):
+    check("services en plus : aucune panne", line["lb"] <= 6 and line["lbOk"] and line["rbOk"], line)

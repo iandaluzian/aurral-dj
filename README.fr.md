@@ -1,10 +1,10 @@
 # DJ pour Aurral
 
-*[English version](README.md)*
+_[English version](README.md)_
 
-DJ joue de petits blocs de titres qui vont ensemble : un titre que tu connais, surtout des découvertes, puis un nom familier. Une session compte 12 blocs de 5 titres, et chaque bloc dit pourquoi il a été choisi. C'est le DJ de Spotify, sans la voix.
+DJ joue de petits blocs de titres qui vont ensemble : un titre que tu connais, surtout des découvertes, puis un nom familier. Une session compte 5 blocs de 5 titres, et chaque bloc dit pourquoi il a été choisi. C'est le DJ de Spotify, sans la voix.
 
-Rien n'est téléchargé. Les titres que tu n'as pas sont lus en aperçu par Aurral : extraits ou titres complets, selon tes réglages Aurral.
+Rien n'est téléchargé. Les titres que tu n'as pas sont lus en aperçu par Aurral, en entier quand il les trouve sur YouTube. DJ vérifie chaque titre avant de l'ajouter, et remplace ceux qui ne donneraient qu'un court extrait.
 
 ## Ce qu'il faut
 
@@ -17,7 +17,7 @@ Les commandes supposent que le conteneur s'appelle `aurral`. À vérifier avec `
 
 1. Dans Aurral, ouvre **Settings > Plugins** (sous **Server**, pas **My plugins**) et choisis **Install from link**.
 2. Colle `https://github.com/iandaluzian/aurral-dj`, clique sur **Check**, puis installe.
-3. Ouvre **DJ**, active-le et clique sur **Test**. Il doit répondre « Connected to Deezer ».
+3. Ouvre **DJ**, active-le et clique sur **Test**. Il doit répondre « connected » pour Deezer, ListenBrainz et ReccoBeats. Seul Deezer est obligatoire..
 
 ## 2. Ajouter ton historique Spotify
 
@@ -39,26 +39,29 @@ Chaque utilisateur d'Aurral a son propre dossier : on peut être plusieurs sur l
 
 ## 3. Écouter
 
-Ouvre **Library > DJ** et clique sur **Start**. DJ ouvre une playlist : lance la lecture là, sans mode aléatoire, sinon les blocs se mélangent.
+Ouvre **Library > DJ** et clique sur **Start**. DJ ouvre une playlist : lance la lecture là. DJ coupe le mode aléatoire, pour garder les blocs dans l'ordre.
 
 - **Artist, genre or mood** : laisse vide pour une surprise, ou tape `Steely Dan` ou `reggae`.
 - **New music** : la part de découvertes.
-- **More like this** / **Never this artist** : sur chaque bloc.
+- **Next block** : passe au premier titre du bloc suivant.
+- **More like this** / **Never this artist** / **Bad mix** : sur chaque bloc. Les titres d'un bloc raté, et ceux que tu passes vite, ne reviennent pas avant 60 jours.
+- **Playback** : combien de titres récents sont passés en entier. **Check playback** teste 24 titres et explique ce qui ne va pas.
 
 Une nouvelle session remplace la playlist DJ précédente : enregistre d'abord les titres que tu aimes.
 
 ## Vie privée
 
-Tes fichiers Spotify restent sur ton serveur. DJ n'envoie à la recherche publique de Deezer que des noms d'artistes, des titres et ce que tu tapes. Les fichiers de Spotify contiennent aussi tes adresses IP ; DJ ne s'en sert jamais.
+Tes fichiers Spotify restent sur ton serveur. DJ n'envoie à la recherche publique de Deezer que des noms d'artistes, des titres et ce que tu tapes, et à ListenBrainz que des noms d'artistes et de titres populaires, pour savoir quels titres s'écoutent ensemble. ReccoBeats ne reçoit que des codes publics de titres (ISRC), pour donner leur tempo, leur tonalité et leur énergie. Aucun des trois ne sait quand ni combien de fois tu écoutes un titre. Ce que tu passes et ce qui se lit en entier reste sur ton serveur. Les fichiers de Spotify contiennent aussi tes adresses IP ; DJ ne s'en sert jamais.
 
 ## En cas de problème
 
-| Problème | Solution |
-|---|---|
-| Aurral n'arrive pas à installer depuis le lien | Le conteneur doit pouvoir joindre `github.com`. |
-| « Not added » sous l'historique Spotify | Le nom du dossier doit être exactement ton nom d'utilisateur Aurral. |
-| Seulement de courts extraits | Cela dépend des réglages d'aperçu d'Aurral, pas de DJ. |
-| « Couldn't reach Deezer » | Le conteneur n'a pas accès à Internet, ou un VPN ou pare-feu bloque `api.deezer.com`. |
+| Problème                                       | Solution                                                                                                                                                                                                                                                              |
+| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Aurral n'arrive pas à installer depuis le lien | Le conteneur doit pouvoir joindre `github.com`.                                                                                                                                                                                                                       |
+| « Not added » sous l'historique Spotify        | Le nom du dossier doit être exactement ton nom d'utilisateur Aurral.                                                                                                                                                                                                  |
+| Seulement de courts extraits                   | Dans Aurral, vérifie que yt-dlp est activé dans **Settings > Downloads**. Ouvre ensuite DJ et clique sur **Check playback**. Si la plupart des titres sont refusés ou lents, YouTube limite ton serveur ou son VPN : attends 15 minutes, puis essaie un autre réseau. |
+| Next block ne fait rien                        | Lance d'abord la playlist DJ. Dans **Settings > Plugins > DJ**, DJ doit avoir le droit de commander la lecture.                                                                                                                                                       |
+| « Couldn't reach Deezer »                      | Le conteneur n'a pas accès à Internet, ou un VPN ou pare-feu bloque `api.deezer.com`.                                                                                                                                                                                 |
 
 Aurral cherche les mises à jour une fois par jour et les propose dans **Settings > Plugins**. Pour enlever DJ, utilise **Remove** sur sa page dans **Settings > Plugins** ; cela supprime aussi les fichiers Spotify copiés.
 

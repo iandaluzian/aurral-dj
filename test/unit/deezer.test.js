@@ -1,0 +1,137 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { aboutArtist, createDeezer, eligibleLists, gainOf, themeLists, yearOf } from "../../lib/deezer.js";
+
+const list = (id, options = {}) => ({ id, nb_tracks: 50, user: { id }, ...options });
+/** Une playlist : nombre de titres par artiste. */
+const tracks = (counts) =>
+  Object.entries(counts).flatMap(([id, count]) => Array.from({ length: count }, () => ({ artistId: Number(id) })));
+
+test("playlists : 15 à 300 titres, une par compte, 20 au plus", () => {
+  const found = [
+    list(1, { nb_tracks: 14 }),
+    list(2, { nb_tracks: 301 }),
+    list(3, { nb_tracks: 15 }),
+    list(4, { nb_tracks: 300 }),
+    list(5, { user: { id: 3 } }),
+  ];
+  assert.deepEqual(
+    eligibleLists(found).map(({ id }) => id),
+    [3, 4],
+  );
+  assert.equal(eligibleLists(Array.from({ length: 30 }, (_, i) => list(i))).length, 20);
+});
+
+test("playlist gardée : l'artiste y est, sans la remplir", () => {
+  const others = { 2: 2, 3: 2, 4: 2, 5: 2, 6: 2 };
+  assert.equal(aboutArtist(tracks({ 1: 1, ...others }), 1), true);
+  assert.equal(aboutArtist(tracks(others), 1), false, "artiste absent");
+  assert.equal(aboutArtist(tracks({ 1: 10, ...others }), 1), true, "la moitié");
+  assert.equal(aboutArtist(tracks({ 1: 11, ...others }), 1), false, "plus de la moitié");
+});
+
+test("playlist gardée : 6 artistes au moins, aucun autre au-dessus de 34 %", () => {
+  assert.equal(aboutArtist(tracks({ 1: 2, 2: 2, 3: 2, 4: 2, 5: 2 }), 1), false);
+  assert.equal(aboutArtist(tracks({ 1: 10, 2: 34, 3: 14, 4: 14, 5: 14, 6: 14 }), 1), true);
+  assert.equal(aboutArtist(tracks({ 1: 9, 2: 35, 3: 14, 4: 14, 5: 14, 6: 14 }), 1), false);
+});
+
+test("année et énergie : la plus ancienne date, rien d'absurde", () => {
+  assert.equal(yearOf({ release_date: "2023-09-29", isrc: "USMC17647230" }), 1976);
+  assert.equal(yearOf({ release_date: "1973-01-01", isrc: "USAT20614606" }), 1973);
+  assert.equal(yearOf({ release_date: "2024-01-01", isrc: "" }), 2024);
+  assert.equal(yearOf({ release_date: "", isrc: "USMC12747230" }), 2027);
+  assert.equal(yearOf({ release_date: "0000-00-00", isrc: undefined }), null);
+  assert.equal(gainOf({ gain: -9.5 }), -9.5);
+  for (const gain of [0, -3.9, undefined, null]) assert.equal(gainOf({ gain }), null);
+});
+
+/** Un Deezer inventé : `routes` donne la réponse de chaque chemin. */
+function fakeDeezer(routes, options = {}) {
+  /** @type {string[]} */
+  const calls = [];
+  const fetchImpl = /** @type {any} */ (
+    async (url) => {
+      calls.push(url.pathname);
+      const body = routes[url.pathname];
+      return new Response(JSON.stringify(body ?? { error: { message: "absent" } }));
+    }
+  );
+  return { calls, deezer: createDeezer({ fetchImpl, ...options }) };
+}
+const track = (id, artist, title, duration = 200) => ({
+  id,
+  title,
+  duration,
+  rank: 1,
+  artist: { id: artist, name: `A${artist}` },
+});
+
+test("lists : titres comptés une fois par playlist, sans versions live, puis mis en cache", async () => {
+  const content = [
+    track(1, 1, "Peg"),
+    track(2, 2, "Commun"),
+    track(3, 2, "Commun"),
+    track(4, 3, "Seul (Live)"),
+    track(5, 4, "D"),
+    track(6, 5, "E"),
+    track(7, 6, "F"),
+    track(8, 7, "G"),
+  ];
+  const { deezer, calls } = fakeDeezer({
+    "/search/playlist": { data: [list(10), list(11), list(12)] },
+    "/playlist/10/tracks": { data: content },
+    "/playlist/11/tracks": { data: content.slice(0, 7) },
+    "/playlist/12/tracks": { data: content.slice(1) },
+  });
+  const found = await deezer.lists({ id: 1, name: "A1" });
+  assert.equal(found.lists, 2);
+  assert.equal(found.songs.find((song) => song.title === "Commun").n, 2);
+  assert.equal(found.songs.find((song) => song.title === "G").n, 1);
+  assert.equal(
+    found.songs.some((song) => song.title.includes("Live")),
+    false,
+  );
+  assert.equal(found.artists[3], 2);
+  const before = calls.length;
+  assert.deepEqual(await deezer.lists({ id: 1, name: "A1" }), found);
+  assert.equal(calls.length, before);
+});
+
+test("aucune playlist : liste vide, jamais retenue", async () => {
+  const cache = {};
+  const { deezer } = fakeDeezer({ "/search/playlist": { data: [] } }, { cache });
+  assert.deepEqual(await deezer.lists({ id: 1, name: "A1" }), { lists: 0, songs: [], artists: {} });
+  assert.deepEqual(cache, {});
+});
+
+test("titres d'un artiste : filtrés à la lecture, 90 s s'il en a peu", async () => {
+  const data = [track(1, 1, "Un"), track(2, 1, "Court", 100), track(3, 1, "Deux (Live)"), track(4, 1, "Noël blanc")];
+  const { deezer } = fakeDeezer({ "/artist/1/top": { data } });
+  assert.deepEqual(
+    (await deezer.top(1)).map((song) => song.title),
+    ["Un", "Court"],
+  );
+  assert.equal(deezer.cache["songs:1"].value.length, 4);
+});
+
+test("demande libre : les playlists des rédacteurs d'abord, sans Noël ni autre genre", () => {
+  const list = (id, title, name, size = 50) => ({ id, title, nb_tracks: size, user: { id: name, name } });
+  const editor = "Rod - Deezer Country Editor";
+  const found = [
+    list(1, "Country", "a"),
+    list(2, "country", "a"),
+    list(3, "Country", "b", 3),
+    list(4, "New Country", editor),
+    list(5, "Country Christmas", editor),
+    list(6, "Country Essentials", editor),
+    list(7, "Irish Folk", editor),
+  ];
+  const { lists, chosen } = themeLists(found, "country");
+  assert.deepEqual([lists.map((item) => item.id), chosen], [[6, 4, 1], 2]);
+  assert.ok(themeLists(found, "country christmas").lists.some((item) => item.id === 5));
+  const count = (title, text) => themeLists([list(8, title, editor)], text).chosen;
+  assert.equal(count("Trip-Hop Essentials", "trip hop"), 1);
+  assert.equal(count("Top K-Pop", "kpop"), 1);
+  assert.equal(count("Dubstep Essentials", "dub"), 0);
+});

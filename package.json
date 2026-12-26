@@ -1,0 +1,32 @@
+{
+  "name": "aurral-dj",
+  "version": "0.4.0",
+  "private": true,
+  "description": "DJ plugin for Aurral (development tools only, nothing is installed at run time)",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=26.15.1"
+  },
+  "scripts": {
+    "check": "npm run lint && npm run types && npm test",
+    "lint": "biome ci",
+    "format": "biome check --write",
+    "types": "tsc",
+    "test": "node --test \"test/unit/*.test.js\"",
+    "e2e": "test/aurral.sh",
+    "player": "node test/player.js",
+    "eval": "node test/eval/run.js",
+    "blind": "node test/eval/blind.js",
+    "package": "node scripts/package.js",
+    "privacy": "node scripts/privacy.js",
+    "release-check": "node scripts/release-check.js",
+    "upgrade": "test/upgrade.sh"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.12",
+    "@types/node": "26.6.12",
+    "playwright": "1.66.1",
+    "typescript": "7.1.2"
+  }
+}
