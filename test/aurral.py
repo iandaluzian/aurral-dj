@@ -228,7 +228,7 @@ check("artistes de départ retenus, 4 sessions", 1 <= len(json.load(open(state_f
 check("une ligne de journal par session", len(lines) >= (8 if history else 6), lines)
 for line in map(lambda text: json.loads(text.removeprefix("session ")), lines):
     if stub:  # un titre reste sans vérification seulement quand le nombre de recherches est atteint
-        check("titres sans vérification : le strict reste", line["lookups"] <= 35 and (line["unknown"] == 0 or line["lookups"] == 35), line)
+        check("titres sans vérification : le strict reste", line["lookups"] <= 10 and (line["unknown"] == 0 or line["lookups"] == 10), line)
 # Sans yt-dlp, Aurral refuse sans chercher ; avec la doublure, il répond en 300 ms
 expected = "0 refused, 0 not reached" if stub else "Refused at once after 0 lookups"
 check("diagnostic : " + result[1]["message"], expected in result[1]["message"], expected)

@@ -1,5 +1,15 @@
 # Journal des versions
 
+## 0.6.0
+
+- DJ lit plus de playlists publiques par artiste : la moitié des titres d'ancrage n'étaient dans aucune.
+- Les 4 titres d'un bloc doivent aussi aller entre eux, et pas seulement avec le premier. Le côté dansant des titres compte dans l'ambiance.
+- Un bloc finit par le titre qui mène le mieux au bloc suivant.
+- « Next block » fait d'abord chercher le titre d'arrivée. Les titres traversés occupaient les 2 recherches d'Aurral, et ce titre passait souvent en extrait.
+- La page prévient quand 3 titres de suite passent en extrait.
+- DJ demande beaucoup moins à YouTube : 10 titres vérifiés par session au lieu de 35, un par seconde, et sans charger leur début. Aurral oublie ces réponses après 5 minutes, donc la plupart étaient cherchées deux fois. Les titres suivants sont cherchés par Aurral quand leur tour arrive ; ceux qui ne donnent qu'un extrait sont évités ensuite.
+- Des titres peuvent encore passer en extrait quand YouTube refuse les recherches du serveur : DJ ne peut pas l'empêcher.
+
 ## 0.5.0
 
 - DJ lit tout l'historique d'Aurral (2 100 écoutes), et plus seulement les 100 dernières. Une écoute que DJ a lui-même proposée compte moins, pour qu'il ne tourne pas en rond.

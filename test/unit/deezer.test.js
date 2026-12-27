@@ -115,6 +115,34 @@ test("titres d'un artiste : filtrés à la lecture, 90 s s'il en a peu", async (
   assert.equal(deezer.cache["songs:1"].value.length, 4);
 });
 
+test("lists : lit les 10 playlists suivantes tant que moins de 8 parlent de l'artiste", async () => {
+  // 20 playlists ; les 10 premières ne contiennent l'artiste que `about` fois
+  const reads = async (about) => {
+    const read = [];
+    const fetchImpl = /** @type {any} */ (
+      async (url) => {
+        const { pathname } = new URL(url);
+        if (pathname === "/search/playlist")
+          return new Response(
+            JSON.stringify({ data: Array.from({ length: 20 }, (_, i) => ({ id: i, nb_tracks: 50, user: { id: i } })) }),
+          );
+        const id = Number(pathname.split("/")[2]);
+        read.push(id);
+        const first = id < about ? 1 : 50;
+        const data = Array.from({ length: 12 }, (_, i) => {
+          const artist = i ? i + 1 : first;
+          return { id: id * 100 + i, title: `T${id}.${i}`, duration: 200, artist: { id: artist, name: `A${artist}` } };
+        });
+        return new Response(JSON.stringify({ data }));
+      }
+    );
+    await createDeezer({ fetchImpl }).lists({ id: 1, name: "A1" });
+    return read.length;
+  };
+  assert.equal(await reads(5), 20);
+  assert.equal(await reads(8), 10);
+});
+
 test("demande libre : les playlists des rédacteurs d'abord, sans Noël ni autre genre", () => {
   const list = (id, title, name, size = 50) => ({ id, title, nb_tracks: size, user: { id: name, name } });
   const editor = "Rod - Deezer Country Editor";

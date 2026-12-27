@@ -1,7 +1,7 @@
 {
   "id": "aurral-dj",
   "name": "DJ",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "api": 2,
   "requires": ["pages", "homePages", "userAccess"],
   "description": "Builds listening sessions in short blocks of songs that fit together, mixing your favourites with new finds. Nothing is downloaded.",

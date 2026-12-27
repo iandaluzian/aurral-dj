@@ -11,6 +11,7 @@ const row = (n, more = {}) => ({
   loudness: -9.7,
   energy: 0.912,
   acousticness: 0,
+  danceability: 0.704,
   ...more,
 });
 
@@ -46,6 +47,7 @@ test("un appel pour 30 titres, seulement des codes publics, et le cache ensuite"
     energy: 0.91,
     acoustic: 0,
     bright: null,
+    dance: 0.7,
   });
   assert.equal(sound.of(song(2)), null);
 });
@@ -63,6 +65,7 @@ test("valeurs absurdes ignorées", async () => {
     energy: null,
     acoustic: null,
     bright: null,
+    dance: 0.7,
   });
   assert.equal(sound.of(song(2)), null);
 });
@@ -95,4 +98,17 @@ test("service lent : l'attente totale est limitée, la réponse sert quand elle 
   for (const go of release) go();
   await new Promise((resolve) => setTimeout(resolve, 20));
   assert.equal(sound.of(song(1))?.bpm, 117);
+});
+
+test("une fiche de 0.4.0, sans `dance`, sert encore puis est complétée", async () => {
+  const { isrc } = song(1);
+  const old = { at: Date.now(), bpm: 100, key: 2, mode: 1, gain: -9, energy: 0.5, acoustic: 0.1, bright: 0.4 };
+  const cache = { [isrc]: old };
+  const { sound, calls } = fake(() => ({ content: [row(1)] }), { cache });
+  assert.equal(sound.of(song(1))?.bpm, 100);
+  assert.equal(sound.of(song(1))?.dance, null);
+  await sound.prepare([song(1)]);
+  await sound.prepare([song(1)]);
+  assert.equal(calls.length, 1);
+  assert.equal(sound.of(song(1))?.dance, 0.7);
 });

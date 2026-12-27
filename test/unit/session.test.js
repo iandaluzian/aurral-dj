@@ -254,7 +254,16 @@ test("un artiste peut donner un titre moins partagé, s'il a l'ambiance de l'anc
   };
   const sound = {
     prepare: async () => {},
-    of: (item) => ({ bpm: 120, key: 0, mode: 1, gain: -8, energy: calm(item) ? 0.2 : 0.9, acoustic: 0, bright: 0.5 }),
+    of: (item) => ({
+      bpm: 120,
+      key: 0,
+      mode: 1,
+      gain: -8,
+      energy: calm(item) ? 0.2 : 0.9,
+      acoustic: 0,
+      bright: 0.5,
+      dance: 0.5,
+    }),
   };
   const session = await build({ deezer: { ...deezer, lists }, sound });
   const loud = session.filter((block) => !calm(block.tracks[0]));

@@ -32,7 +32,11 @@ test("titres à passer jusqu'au bloc suivant", () => {
 async function withPlayer(t, { state, status = 200 }, work) {
   /** @type {any[]} */
   const sent = [];
-  t.mock.method(globalThis, "fetch", async (_url, options) => {
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    if (url.includes("/previews")) {
+      sent.push(new URL(url).searchParams.get("trackName"));
+      return new Response(null, { status: 204 });
+    }
     if (options.method !== "POST") return new Response(JSON.stringify({ state }));
     sent.push(JSON.parse(options.body).command);
     return new Response("{}", { status });
@@ -55,7 +59,7 @@ const straight = { type: "set_shuffle", enabled: false };
 test("bloc suivant : coupe d'abord la lecture aléatoire, note le saut", (t) =>
   withPlayer(t, { state: { track: track(0, 3), isShuffleEnabled: true } }, async (input, sent) => {
     assert.equal((await nextBlock(input, noWait)).message, "Now playing: Bloc 1.");
-    assert.deepEqual(sent, [straight, next, next]);
+    assert.deepEqual(sent, [straight, "Titre 10", next, next]);
     assert.ok(Date.now() - ((await loadListening(input)).jumpAt ?? 0) < 5000);
   }));
 

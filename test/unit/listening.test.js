@@ -8,6 +8,7 @@ import {
   applyEvent,
   awaySongs,
   classify,
+  clipsNow,
   emptyListening,
   fullRate,
   kindRates,
@@ -159,6 +160,16 @@ test("anciens passages oubliés après 90 jours, 500 écoutes gardées", () => {
   assert.deepEqual(Object.keys(listening.skips), ["a|neuf"]);
   assert.equal(listening.plays.length, PLAYS_KEPT);
   assert.equal(listening.plays.at(-1).k, "a|un");
+});
+
+test("clipsNow : 3 extraits de suite et récents, sans compter les passages", () => {
+  const now = 1e12;
+  const heard = (results, ago = 60_000) =>
+    clipsNow({ ...emptyListening(), plays: results.map((r) => ({ k: "a|b", at: now - ago, r })) }, now);
+  assert.equal(heard(["full", "clip", "clip", "skip", "clip"]), true);
+  assert.equal(heard(["clip", "clip"]), false);
+  assert.equal(heard(["clip", "clip", "clip", "full"]), false);
+  assert.equal(heard(["clip", "clip", "clip"], 16 * 60_000), false);
 });
 
 test("fullRate : version installée seulement, sans les passages, 100 derniers", () => {

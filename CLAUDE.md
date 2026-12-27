@@ -57,7 +57,7 @@ La référence est `backend/services/plugins/plugin-api.md` dans le dépôt d'Au
 2. **Artistes de départ** (`chooseSeeds`) : `recent`, `taste`, `throwback` (une année passée), `new`, `forgotten` (plus de 180 jours).
 3. **Bloc** (`buildBlock`) : un titre d'ancrage, puis des titres que des playlists publiques, les radios Deezer ou ListenBrainz mettent à côté. Un titre par artiste. Énergie et époque peuvent écarter un titre ; tempo et tonalité ne font que départager.
 4. **Ordre** : `smoothOrder` dans un bloc, `orderBlocks` entre les blocs.
-5. **Vérification** : chaque titre est cherché comme le lecteur le fera. Sans version entière, il est remplacé.
+5. **Vérification** : les titres des premiers blocs (`CHECK_MAX` recherches) sont cherchés comme le lecteur le fera. Sans version entière, ils sont remplacés. Aurral oublie la réponse après 5 minutes, et une rafale peut faire refuser le serveur par YouTube (page « Sorry… », 403 après 6 s) : ne pas remonter ce nombre sans compter les requêtes.
 6. **Mémoire** : `served.json` (titres proposés : leur écoute dans les 2 jours compte 0,6), `openers` dans `state.json` (4 sessions, poids 0,1), motifs des « Bad mix » (`shareFor`).
 7. **Écartés 60 jours** : titres passés (2 à 35 s, puis titre suivant de la session) et blocs « Bad mix ».
 8. **Demande** : artiste précis si connu ou suivi (20 000 fans), sinon titres des playlists des rédacteurs de Deezer (`themeLists`), qui n'arrivent qu'après 20 playlists d'inconnus dans la recherche ; à défaut, titres communs à plusieurs playlists publiques.

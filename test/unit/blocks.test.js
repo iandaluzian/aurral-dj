@@ -7,7 +7,9 @@ import {
   fitOf,
   jolt,
   keyGap,
+  linkBlocks,
   listScore,
+  matesScore,
   moodGap,
   orderBlocks,
   penalty,
@@ -74,6 +76,34 @@ test("4 titres : la part de nouveautés, un titre par artiste, puis les meilleur
   assert.deepEqual(names(3), ["d", "e", "f", "a"]);
   assert.deepEqual(names(4), ["d", "e", "f", "a"]);
   assert.deepEqual(names(4, ranked.slice(0, 3)), ["a", "b", "c"]);
+});
+
+test("4 titres : un titre qui va avec les autres passe devant un titre un peu mieux noté seul", () => {
+  const item = (artist, fit, lists, energy = 0.8) => ({ artist, fresh: true, fit, lists, song: { energy } });
+  const shared = (a, b) => a.lists.filter((list) => b.lists.includes(list)).length;
+  const mates = (a, b) => matesScore(a.song, b.song, shared(a, b));
+  const ranked = [
+    item("a", 2, [1, 2]),
+    item("seul", 1.5, []),
+    item("calme", 1.45, [1, 2], 0.1),
+    item("b", 1.4, [1, 2]),
+    item("c", 1.4, [2]),
+    item("d", 1.4, [1]),
+  ];
+  assert.deepEqual(
+    chooseFour(ranked, 4, mates).map(({ artist }) => artist),
+    ["a", "b", "c", "d"],
+  );
+});
+
+test("4 titres : un accord de -Infinity interdit de réunir deux titres", () => {
+  const item = (artist, fit) => ({ artist, fresh: true, fit });
+  const apart = (a, b) => (a.artist + b.artist === "ba" ? Number.NEGATIVE_INFINITY : 0);
+  const picks = chooseFour([item("a", 5), item("b", 4), item("c", 3), item("d", 2), item("e", 1)], 4, apart);
+  assert.deepEqual(
+    picks.map(({ artist }) => artist),
+    ["a", "c", "d", "e"],
+  );
 });
 
 test("ordre : les plus petits pas d'énergie et d'époque, l'ancrage en premier", () => {
@@ -149,10 +179,26 @@ test("ambiance : une ballade ne suit pas un titre énergique, l'inconnu ne compt
   assert.ok(penalty(ballad, hard) > 0.5);
   assert.equal(penalty({ energy: 0.8, acoustic: 0, bright: 0.6 }, hard), 0);
   assert.equal(moodGap({ energy: null }, hard), 0);
+  assert.ok(penalty({ ...hard, dance: 0.2 }, { ...hard, dance: 0.8 }) > 0.3);
+  assert.equal(moodGap(hard, { ...hard, dance: 0.8 }), 0);
 });
 
 test("une mesure de volume absurde n'écarte pas tous les voisins", () => {
   const near = { gain: -8, year: 2024 };
   assert.ok(penalty(near, { gain: -32, year: 2024 }) <= 0.5);
   assert.ok(penalty(near, { gain: -13, year: 2024 }) > 0);
+});
+
+test("un bloc finit par le titre qui mène au bloc suivant, sans changer d'ancrage ni de titres", () => {
+  const at = (bpm) => ({ bpm });
+  const slow = { tracks: [at(100), at(104), at(108), at(125)] };
+  const next = { tracks: [at(105), at(106)] };
+  const [first, second] = linkBlocks([slow, next]);
+  assert.equal(first.tracks[0], slow.tracks[0]);
+  assert.deepEqual(new Set(first.tracks), new Set(slow.tracks));
+  assert.notEqual(first.tracks.at(-1)?.bpm, 125);
+  assert.equal(second, next);
+  assert.deepEqual(linkBlocks([]), []);
+  // Rien à gagner : l'ordre choisi dans le bloc ne bouge pas
+  assert.deepEqual(linkBlocks([slow, { tracks: [at(126)] }])[0].tracks, slow.tracks);
 });

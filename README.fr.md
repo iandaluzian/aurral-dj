@@ -4,7 +4,7 @@ _[English version](README.md)_
 
 DJ joue de petits blocs de titres qui vont ensemble : un titre que tu connais, surtout des découvertes, puis un nom familier. Une session compte 5 blocs de 5 titres, et chaque bloc dit pourquoi il a été choisi. C'est le DJ de Spotify, sans la voix.
 
-Rien n'est téléchargé. Les titres que tu n'as pas sont lus en aperçu par Aurral, en entier quand il les trouve sur YouTube. DJ vérifie chaque titre avant de l'ajouter, et remplace ceux qui ne donneraient qu'un court extrait.
+Rien n'est téléchargé. Les titres que tu n'as pas sont lus en aperçu par Aurral, en entier quand il les trouve sur YouTube. DJ vérifie les premiers titres d'une session avant de les ajouter, et remplace ceux qui ne donneraient qu'un court extrait. Il ne les vérifie pas tous : trop de recherches d'un coup, et YouTube refuse ton serveur.
 
 ## Ce qu'il faut
 
@@ -53,7 +53,7 @@ Une nouvelle session remplace la playlist DJ précédente, sauf si tu l'as renom
 
 ## Vie privée
 
-Tes fichiers Spotify restent sur ton serveur. DJ n'envoie à la recherche publique de Deezer que des noms d'artistes, des titres et ce que tu tapes, et à ListenBrainz que des noms d'artistes et de titres populaires, pour savoir quels titres s'écoutent ensemble. ReccoBeats ne reçoit que des codes publics de titres (ISRC), pour donner leur tempo, leur tonalité et leur énergie. Aucun des trois ne sait quand ni combien de fois tu écoutes un titre. Pour vérifier que les titres se lisent en entier, DJ demande aussi à Aurral d'en chercher jusqu'à 35 par session sur YouTube (24 pour **Check playback**) : YouTube voit donc ces noms d'artistes, ces titres et l'adresse de ton serveur. Ce que tu passes et ce qui se lit en entier reste sur ton serveur. Les fichiers de Spotify contiennent aussi tes adresses IP ; DJ ne s'en sert jamais.
+Tes fichiers Spotify restent sur ton serveur. DJ n'envoie à la recherche publique de Deezer que des noms d'artistes, des titres et ce que tu tapes, et à ListenBrainz que des noms d'artistes et de titres populaires, pour savoir quels titres s'écoutent ensemble. ReccoBeats ne reçoit que des codes publics de titres (ISRC), pour donner leur tempo, leur tonalité et leur énergie. Aucun des trois ne sait quand ni combien de fois tu écoutes un titre. Pour vérifier que les titres se lisent en entier, DJ demande aussi à Aurral d'en chercher jusqu'à 10 par session sur YouTube (24 pour **Check playback**) : YouTube voit donc ces noms d'artistes, ces titres et l'adresse de ton serveur. Ce que tu passes et ce qui se lit en entier reste sur ton serveur. Les fichiers de Spotify contiennent aussi tes adresses IP ; DJ ne s'en sert jamais.
 
 ## En cas de problème
 

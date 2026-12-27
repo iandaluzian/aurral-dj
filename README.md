@@ -4,7 +4,7 @@ _[Version française](README.fr.md)_
 
 DJ plays short blocks of songs that fit together: a song you know, then mostly new ones, then a familiar name. Each session has 5 blocks of 5 songs, and each block says why it was picked. It works like Spotify's DJ, without the voice.
 
-Nothing is downloaded. Songs you don't own play as Aurral previews, in full when Aurral can find them on YouTube. DJ checks each song before adding it, and replaces the ones that would only play as a short clip.
+Nothing is downloaded. Songs you don't own play as Aurral previews, in full when Aurral can find them on YouTube. DJ checks the first songs of a session before adding them, and replaces the ones that would only play as a short clip. It doesn't check them all: too many searches at once make YouTube refuse your server.
 
 ## What you need
 
@@ -53,7 +53,7 @@ A new session replaces the previous DJ playlist, unless you renamed it or added 
 
 ## Privacy
 
-Your Spotify files stay on your server. DJ sends only artist names, song titles and what you type to Deezer's public search, and only artist names and titles of popular songs to ListenBrainz, to learn which songs people play together. ReccoBeats only gets public song codes (ISRC), to give their tempo, key and energy. None of them is told when or how often you play something. To check that songs play in full, DJ also asks Aurral to look up to 35 songs per session on YouTube (24 for **Check playback**), so YouTube sees those artist names and titles, and your server's address. What you skip and what plays in full is only kept on your server. Spotify's files also contain your IP addresses; DJ never uses them.
+Your Spotify files stay on your server. DJ sends only artist names, song titles and what you type to Deezer's public search, and only artist names and titles of popular songs to ListenBrainz, to learn which songs people play together. ReccoBeats only gets public song codes (ISRC), to give their tempo, key and energy. None of them is told when or how often you play something. To check that songs play in full, DJ also asks Aurral to look up to 10 songs per session on YouTube (24 for **Check playback**), so YouTube sees those artist names and titles, and your server's address. What you skip and what plays in full is only kept on your server. Spotify's files also contain your IP addresses; DJ never uses them.
 
 ## If something goes wrong
 

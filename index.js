@@ -8,7 +8,7 @@ import { DIAGNOSIS_SONGS, MEASURED_MINIMUM, MISFIT_REASONS, MISFITS_KEPT, TEST_W
 import { createDeezer } from "./lib/deezer.js";
 import { loadHistory, saveBlock } from "./lib/history.js";
 import { createListenBrainz } from "./lib/listenbrainz.js";
-import { fullRate, loadListening, recordPlayback, saveCheck } from "./lib/listening.js";
+import { clipsNow, fullRate, loadListening, recordPlayback, saveCheck } from "./lib/listening.js";
 import { diagnose } from "./lib/playability.js";
 import { nextBlock } from "./lib/player.js";
 import { createReccoBeats } from "./lib/reccobeats.js";
@@ -182,6 +182,16 @@ const plugin = {
               id: "shuffle",
               title: "Shuffle is on",
               body: "The blocks are mixed up. Press Next block, or turn shuffle off in the player.",
+            },
+          ]
+        : []),
+      ...(clipsNow(listening)
+        ? [
+            {
+              type: "text",
+              id: "clips",
+              title: "Songs are playing as short clips",
+              body: "YouTube is probably refusing your server right now. Pausing for about 15 minutes may help. Songs from your library still play in full.",
             },
           ]
         : []),
@@ -370,7 +380,7 @@ const plugin = {
         album,
         seconds: length,
       }));
-      const text = checkText(await diagnose({ ask: (song) => askPreview(input, song), songs }));
+      const text = checkText(await diagnose({ ask: (song) => askPreview(input, song, "buffer"), songs }));
       await saveCheck(input, { at: Date.now(), text });
       return { message: text, refresh: "page" };
     },
