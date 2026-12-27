@@ -10,6 +10,7 @@ import {
   classify,
   emptyListening,
   fullRate,
+  kindRates,
   loadListening,
   recordPlayback,
   tiredArtists,
@@ -181,12 +182,13 @@ test("recordPlayback : fichier de l'auditeur, écrit seulement si utile", async 
     state.session = {
       at: 1,
       request: "",
-      blocks: [{ seed: null, title: "", detail: "", tracks: [{ artist: "A", title: "Un" }] }],
+      blocks: [{ seed: null, kind: "new", title: "", detail: "", tracks: [{ artist: "A", title: "Un" }] }],
     };
   });
   await recordPlayback(input(1, event(0, "un")), T0);
   await recordPlayback(input(1, event(0, "autre")), T0 + 60_000);
   assert.deepEqual(results(await loadListening(input(1))), ["full"]);
+  assert.equal((await loadListening(input(1))).plays[0].b, "new");
   const file = userFile(input(1), "listening.json");
   const before = (await stat(file)).mtimeMs;
   await recordPlayback(input(1, event(0, "autre")), T0 + 61_000);
@@ -227,7 +229,7 @@ test("plusieurs extraits de suite : une panne, les titres suivants ne sont pas a
 test("un titre passé ou d'un bloc raté revient au bout de 60 jours, pas avant", () => {
   const listening = { ...emptyListening(), skips: { "a|un": T0 } };
   const misfits = [{ at: T0, songs: [{ artist: "B", title: "Deux" }] }];
-  const away = (days) => [...awaySongs(listening, misfits, T0 + days * DAY)];
+  const away = (days) => [...awaySongs(listening, misfits, { now: T0 + days * DAY })];
   assert.deepEqual(away(0), ["a|un", "b|deux"]);
   assert.deepEqual(away(59.9), ["a|un", "b|deux"]);
   assert.deepEqual(away(60), []);
@@ -240,4 +242,24 @@ test("artiste souvent passé : 3 titres différents en 90 jours, et aucun entier
   assert.deepEqual([...tiredArtists({ ...emptyListening(), skips }, T0)], ["a"]);
   assert.deepEqual([...tiredArtists({ ...emptyListening(), skips, plays }, T0)], []);
   assert.deepEqual([...tiredArtists({ ...emptyListening(), skips }, T0 + 90 * DAY)], []);
+});
+
+test("un titre bien connu n'est écarté qu'au deuxième passage", () => {
+  const skip = (at) => ({ k: "a|un", at, r: "skip", v: VERSION });
+  const listening = { ...emptyListening(), skips: { "a|un": T0 }, plays: [skip(T0)] };
+  const away = () => [...awaySongs(listening, [], { now: T0, liked: (key) => key === "a|un" })];
+  assert.deepEqual(away(), []);
+  listening.plays.push(skip(T0));
+  assert.deepEqual(away(), ["a|un"]);
+});
+
+test("kindRates : écoutes entières, passages et extraits par sorte de bloc", () => {
+  const plays = [
+    ["full", "new"],
+    ["skip", "new"],
+    ["clip", "taste"],
+    ["full", undefined],
+  ].map(([r, b]) => ({ k: "a|un", at: T0, r, b, v: VERSION }));
+  plays.push({ k: "a|un", at: T0, r: "full", b: "new", v: "0.0.1" });
+  assert.deepEqual(kindRates({ plays }), { new: [1, 1, 0], taste: [0, 0, 1] });
 });

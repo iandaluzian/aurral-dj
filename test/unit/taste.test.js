@@ -1,7 +1,16 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
-import { artistKey, buildTaste, chooseSeeds, knows, linkNames, readSpotifyRows } from "../../lib/taste.js";
+import {
+  artistKey,
+  buildTaste,
+  chooseSeeds,
+  chooseStarts,
+  knows,
+  linkNames,
+  readSpotifyRows,
+  seedsOfYear,
+} from "../../lib/taste.js";
 import { mulberry32 } from "../random.js";
 
 const DAY = 86_400_000;
@@ -91,4 +100,37 @@ test("linkNames réunit les deux écritures d'un artiste", async () => {
   assert.equal(artistKey(taste, "Yorushika"), "ヨルシカ");
   assert.equal(taste.artists.get("ヨルシカ").full, 4);
   assert.ok(knows(taste, "Yorushika"));
+});
+
+test("chooseSeeds : un artiste qui vient d'ouvrir un bloc revient moins, sans être interdit", () => {
+  const plays = ["A", "B"].flatMap((name) => Array.from({ length: 9 }, (_, i) => play(name, `t${i}`, 1)));
+  const taste = buildTaste({ plays, now: NOW });
+  const first = (rested, n) =>
+    chooseSeeds(taste, { count: 1, blocked: new Set(), rested, random: mulberry32(n), now: NOW })[0].entry.key;
+  const drawn = Array.from({ length: 200 }, (_, n) => first(new Set(["a"]), n)).filter((key) => key === "a").length;
+  assert.ok(drawn > 0 && drawn < 50, `${drawn} sur 200`);
+  assert.equal(
+    chooseSeeds(taste, { count: 2, blocked: new Set(), rested: new Set(["a", "b"]), random: mulberry32(1), now: NOW })
+      .length,
+    2,
+  );
+});
+
+test("une écoute choisie par DJ compte moins", () => {
+  const score = (weight) => buildTaste({ plays: [{ ...play("A", "un", 0), weight }], now: NOW }).artists.get("a").score;
+  assert.ok(score(0.6) < score(1));
+});
+
+test("départs en un geste : une année assez écoutée, et ses artistes", () => {
+  const plays = [
+    ...Array.from({ length: 300 }, (_, i) => play(`Ancien ${i % 10}`, `t${i}`, 4 * 365)),
+    ...Array.from({ length: 9 }, (_, i) => play("Nouveau", `t${i}`, 1)),
+  ];
+  const taste = buildTaste({ plays, now: NOW });
+  const starts = chooseStarts(taste, { blocked: new Set(), random: mulberry32(1), now: NOW });
+  assert.equal(starts.artist.name, "Nouveau");
+  assert.equal(starts.year, 2022);
+  const seeds = seedsOfYear(taste, { year: 2022, count: 8, blocked: new Set(["ancien1"]), random: mulberry32(1) });
+  assert.equal(new Set(seeds.map(({ entry }) => entry.key)).size, 8);
+  assert.ok(seeds.every(({ entry, year }) => /^ancien[^1]$/.test(entry.key) && year === 2022));
 });

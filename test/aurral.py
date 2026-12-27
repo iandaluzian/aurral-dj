@@ -74,8 +74,8 @@ def library_files():
     return sorted(f for f in files if not (f.startswith(f"{library}/_playlists/") and f.endswith(".webp")))
 
 
-def sections():
-    status, page = call("GET", "/plugins/aurral-dj/page?key=home")
+def sections(name="home"):
+    status, page = call("GET", f"/plugins/aurral-dj/page?key={name}")
     check("page", status == 200, page)
     return {section["id"]: section for section in page["sections"]}
 
@@ -110,6 +110,14 @@ result = start("reggae")
 check("genre", result[0] == 200, result)
 result = start("bossa nova")
 check("autre genre", result[0] == 200, result)
+
+# Aurral ne donne que 100 écoutes à la fois
+for n in range(150):
+    played = {"trackId": f"t{n}", "artist": "Steely Dan", "title": f"Titre {n}", "playedAt": 1600000000000 + n * 1000}
+    result = call("POST", "/play-events", played)
+check("150 écoutes enregistrées dans Aurral", result[0] == 201, result)
+excluded = {"key": 'track:["steely dan","titre 1"]', "excluded": True}
+check("titre exclu des goûts dans Aurral", call("PUT", "/play-events/taste-exclusions", excluded)[0] == 204)
 
 if history:
     folder = f"{data}/plugin-data/aurral-dj/spotify/tester/export"
@@ -188,13 +196,36 @@ result = action("more", payload=seed)
 check("session après Bad mix", result[0] == 200, result)
 again = {(song["artist"], song["title"]) for i in range(len(saved_session()["blocks"])) for song in block_songs(i)}
 check("titres du bloc marqué absents", not marked_songs & again, marked_songs & again)
+saved_block = sections("history")["session-0"]["items"][0]["actions"][0]
+result = action("save", payload=saved_block["payload"])
+check("Save block", result[0] == 200 and "Saved" in result[1]["message"], result)
+kept = result[1]["destination"]["playlistId"]
+again = action("save", payload=saved_block["payload"])
+check("Save block une seconde fois", again[0] == 200, again)
+check("Save block : 5 titres, aucun fichier", len(call("GET", f"/playlists/jobs/{kept}?limit=100")[1]) >= 4 and library_files() == files)
+result = start("reggae")
+check("le bloc gardé survit à la session suivante", result[0] == 200 and not deleted(kept), result)
+# Aurral écrit un fichier .m3u par playlist : retirer les deux gardées, pour comparer la bibliothèque
+for playlist in (kept, again[1]["destination"]["playlistId"]):
+    call("DELETE", f"/playlists/static-playlists/{playlist}")
+    check("playlist gardée retirée", deleted(playlist))
+if history:
+    for item in sections()["quick"]["items"]:
+        result = action("quick", payload=item["actions"][0]["payload"])
+        check(f"départ {item['id']}", result[0] == 200, result)
+        print([block["title"] for block in saved_session()["blocks"]])
 result = action("check")
 check("Check playback", result[0] == 200 and result[1]["message"].startswith("24 songs"), result)
 # Aurral écrit les messages d'un plugin dans son fichier journal, pas sur la console
 with open(f"{data}/logs/aurral.log") as log:
     lines = [json.loads(line)["msg"] for line in log if "session {" in line]
 print("\n".join(lines))
-check("une ligne de journal par session", len(lines) == (6 if history else 5), lines)
+heard = json.loads(lines[-1].removeprefix("session "))
+check("tout l'historique d'Aurral lu", heard["plays"] == 150 and heard["excluded"] == 1, heard)
+served = json.load(open(state_file.replace("state.json", "served.json")))
+check("titres proposés par DJ retenus", len(served) >= 25, len(served))
+check("artistes de départ retenus, 4 sessions", 1 <= len(json.load(open(state_file))["openers"]) <= 4)
+check("une ligne de journal par session", len(lines) >= (8 if history else 6), lines)
 for line in map(lambda text: json.loads(text.removeprefix("session ")), lines):
     if stub:  # un titre reste sans vérification seulement quand le nombre de recherches est atteint
         check("titres sans vérification : le strict reste", line["lookups"] <= 35 and (line["unknown"] == 0 or line["lookups"] == 35), line)

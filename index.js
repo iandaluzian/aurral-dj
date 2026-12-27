@@ -4,8 +4,9 @@
 // absents de la bibliothèque en aperçu (selon ses réglages).
 
 import { askPreview } from "./lib/aurral.js";
-import { DIAGNOSIS_SONGS, MEASURED_MINIMUM, MISFIT_REASONS, MISFITS_KEPT } from "./lib/config.js";
+import { DIAGNOSIS_SONGS, MEASURED_MINIMUM, MISFIT_REASONS, MISFITS_KEPT, TEST_WAIT_MS } from "./lib/config.js";
 import { createDeezer } from "./lib/deezer.js";
+import { loadHistory, saveBlock } from "./lib/history.js";
 import { createListenBrainz } from "./lib/listenbrainz.js";
 import { fullRate, loadListening, recordPlayback, saveCheck } from "./lib/listening.js";
 import { diagnose } from "./lib/playability.js";
@@ -80,6 +81,64 @@ function misfitText({ at, title, why, note, songs }, index) {
   };
 }
 
+// Départs en un geste, tirés à la fin de chaque session
+/** @param {import("./lib/types.js").State} state */
+function quickStarts({ starts, blocked }) {
+  if (!starts) return [];
+  const { artist, year, fresh } = starts;
+  const row = (id, title, detail, payload) => ({
+    id,
+    title: title.slice(0, 200),
+    detail,
+    actions: [{ id: "quick", label: "Start", payload }],
+  });
+  return [
+    ...(artist && !blocked.some((item) => norm(item.name) === norm(artist.name))
+      ? [
+          row("quick-artist", `Around ${artist.name}`, "You've been playing them lately.", {
+            id: artist.id,
+            name: artist.name,
+          }),
+        ]
+      : []),
+    ...(year ? [row("quick-year", `Back to ${year}`, "Artists you were playing that year.", { year })] : []),
+    ...(fresh
+      ? [row("quick-new", "Nearly all new", "From what you like, mostly artists you haven't tried.", { fresh })]
+      : []),
+  ];
+}
+
+// Les 10 dernières sessions, un bloc par ligne, à garder comme playlist
+async function historyPage(input) {
+  const sessions = await loadHistory(input);
+  return {
+    header: {
+      title: "Past sessions",
+      detail: "Save a block to keep it as a normal playlist. Nothing is downloaded.",
+      destination: { type: "page", page: "home" },
+    },
+    sections: sessions.length
+      ? sessions.map(({ at, request, blocks }, number) => ({
+          type: "links",
+          id: `session-${number}`,
+          title: `${day(at)}, ${request || "surprise"}`,
+          items: blocks.map((block, index) => ({
+            id: `block-${number}-${index}`,
+            title: block.title.slice(0, 200),
+            detail:
+              `${block.saved ? "Saved. " : ""}${block.tracks.map((song) => `${song.artist} - ${song.title}`).join("; ")}`.slice(
+                0,
+                300,
+              ),
+            actions: [{ id: "save", label: "Save block", payload: { at, block: index } }],
+          })),
+        }))
+      : [{ type: "text", id: "none", title: "No sessions yet", body: "Start one on the DJ page." }],
+  };
+}
+
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
 // ---------- Contrôle des saisies ----------
 
 function artistName(payload) {
@@ -88,7 +147,7 @@ function artistName(payload) {
   return name;
 }
 
-export default {
+const plugin = {
   async test() {
     const deezer = createDeezer();
     const artist = await deezer.artist("Daft Punk");
@@ -96,17 +155,20 @@ export default {
     // Les deux autres ne sont qu'un bonus : absents, tout marche
     const similar = createListenBrainz();
     const sound = createReccoBeats();
-    await Promise.all([
-      similar.prepare([{ artist: "Daft Punk", title: "Get Lucky" }]),
-      sound.prepare([{ isrc: "USSM19902991" }]),
-    ]);
-    const says = (name, ok) => `${name}: ${ok ? "connected" : "not reachable, DJ works without it"}.`;
-    return {
-      message: `Deezer: connected. ${says("ListenBrainz", similar.ok())} ${says("ReccoBeats", sound.ok())}`,
+    const says = async (name, service, work) => {
+      const answered = await Promise.race([work.then(() => true), pause(TEST_WAIT_MS)]);
+      const ok = service.ok() ? (answered ? "connected" : "slow right now, DJ works without it") : null;
+      return `${name}: ${ok ?? "not reachable, DJ works without it"}.`;
     };
+    const texts = await Promise.all([
+      says("ListenBrainz", similar, similar.prepare([{ artist: "Daft Punk", title: "Get Lucky" }])),
+      says("ReccoBeats", sound, sound.prepare([{ isrc: "USSM19902991" }])),
+    ]);
+    return { message: `Deezer: connected. ${texts.join(" ")}` };
   },
 
   async page(input) {
+    if (input.page === "history") return historyPage(input);
     if (input.page !== "home") return null;
     const state = await loadState(input);
     const listening = await loadListening(input);
@@ -151,14 +213,17 @@ export default {
         values: { discovery: state.discovery },
       },
     ];
+    const quick = quickStarts(state);
+    if (quick.length) sections.push({ type: "links", id: "quick", title: "Quick starts", items: quick });
     if (state.session) {
       sections.push({
         type: "links",
         id: "session",
         title: "Current session",
+        more: { label: "Past sessions, and save a block", destination: { type: "page", page: "history" } },
         items: state.session.blocks.map((block, index) => ({
           id: `block-${index}`,
-          title: block.title,
+          title: block.title.slice(0, 200),
           detail: `${block.detail} ${block.tracks.map((song) => song.artist).join(", ")}`.slice(0, 300),
           destination: { type: "playlist", playlistId: state.playlistId },
           actions: [
@@ -191,13 +256,14 @@ export default {
           : []),
       ],
     });
-    const files = (await spotifyFiles(spotifyFolder(input))).length;
+    const files = (await spotifyFiles(await spotifyFolder(input))).length;
+    const unread = Math.min(files, state.unread ?? 0);
     sections.push({
       type: "text",
       id: "taste",
       title: "Your Spotify history",
       body: files
-        ? `${files} ${files === 1 ? "file" : "files"} found. DJ uses them with your plays in Aurral.`
+        ? `${files} ${files === 1 ? "file" : "files"} found. DJ uses them with your plays in Aurral.${unread ? ` But ${unread} couldn't be read last time: copy your files again, then restart Aurral.` : ""}`
         : `Not added, so DJ only knows your plays in Aurral. Put your Spotify files in /config/plugin-data/aurral-dj/spotify/${input.user.username} (see the README).`,
     });
     if (state.misfits?.length) {
@@ -241,6 +307,13 @@ export default {
           .slice(0, 80),
         discovery: input.values?.discovery,
       }),
+    quick(input) {
+      const { name, year, fresh } = input.payload ?? {};
+      if (name) return plugin.actions.more(input);
+      if (year) return runSession(input, { year: Number(year) });
+      if (fresh) return runSession(input, { fresh: true });
+      throw new Error("Reload the page and try again.");
+    },
     more(input) {
       const name = artistName(input.payload);
       const id = Number(input.payload?.id);
@@ -282,6 +355,14 @@ export default {
       });
       return { message: "Noted. These songs won't come back for 60 days.", refresh: "page" };
     },
+    async save(input) {
+      const { title, playlistId } = await saveBlock(input, input.payload ?? {});
+      return {
+        message: `Saved as "${title}".`,
+        destination: { type: "playlist", playlistId },
+        refresh: "playlists",
+      };
+    },
     async check(input) {
       const songs = DIAGNOSIS_SONGS.map(([artist, title, album, length]) => ({
         artist,
@@ -299,3 +380,5 @@ export default {
     "playback.changed": (input) => recordPlayback(input),
   },
 };
+
+export default plugin;

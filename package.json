@@ -1,6 +1,6 @@
 {
   "name": "aurral-dj",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "description": "DJ plugin for Aurral (development tools only, nothing is installed at run time)",
   "license": "MIT",

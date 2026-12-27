@@ -1,7 +1,7 @@
 {
   "id": "aurral-dj",
   "name": "DJ",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "api": 2,
   "requires": ["pages", "homePages", "userAccess"],
   "description": "Builds listening sessions in short blocks of songs that fit together, mixing your favourites with new finds. Nothing is downloaded.",
@@ -10,6 +10,7 @@
     "api.deezer.com (artist and song names, and what you type)",
     "labs.api.listenbrainz.org (artist and song names only)",
     "api.reccobeats.com (public song codes only, for tempo, key and energy)",
+    "YouTube, through Aurral, to check that songs play in full",
     "Your plays, and what plays in Aurral during a DJ session",
     "Your player, to skip a block and turn shuffle off",
     "Your Spotify export, if you add it"
@@ -24,6 +25,11 @@
     {
       "id": "start",
       "label": "Start a new session",
+      "target": "page"
+    },
+    {
+      "id": "quick",
+      "label": "Start",
       "target": "page"
     },
     {
@@ -85,6 +91,11 @@
     {
       "id": "check",
       "label": "Check playback",
+      "target": "page"
+    },
+    {
+      "id": "save",
+      "label": "Save block",
       "target": "page"
     }
   ],

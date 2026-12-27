@@ -1,5 +1,25 @@
 # Journal des versions
 
+## 0.5.0
+
+- DJ lit tout l'historique d'Aurral (2 100 écoutes), et plus seulement les 100 dernières. Une écoute que DJ a lui-même proposée compte moins, pour qu'il ne tourne pas en rond.
+- Un artiste qui a ouvert un bloc revient moins pendant 4 sessions.
+- « Too familiar » et « Too much I don't know » changent la part de nouveautés des sessions suivantes. Les artistes passés ou mal notés n'ouvrent plus la session préparée d'avance.
+- Un titre bien connu n'est écarté qu'au deuxième passage.
+- Les titres marqués « Exclude from taste profile » dans Aurral ne comptent plus dans les goûts.
+- Tchaïkovski, Liszt, Grieg, Schumann, Haendel, Pachelbel et d'autres compositeurs partent de leur vraie fiche Deezer. The Dixie Chicks sont trouvées (The Chicks).
+- Un bloc de musique classique évite de reprendre deux fois la même œuvre.
+- **Quick starts** : un artiste du moment, une année passée, ou presque que du nouveau, en un geste.
+- **Past sessions** : les 10 dernières sessions, et **Save block** pour garder un bloc comme playlist normale. Rien n'est téléchargé.
+- Une playlist DJ renommée ou partagée n'est plus supprimée au Start suivant.
+- Un nouvel auditeur a une session complète dès ses premières écoutes.
+- Un fichier Spotify abîmé, une panne de l'historique d'Aurral ou un Deezer qui se tait n'empêchent plus tout Start, et le message dit la vraie raison. Un second Start pendant qu'une session se construit est refusé.
+- « Next block » sur un lecteur lent ne note plus les titres traversés comme passés, ni un titre en boucle.
+- Les caches ont une taille limite : ils finissaient par dépasser la mémoire du plugin.
+- « emo », « swing » et « electronic » sont des genres, pas des artistes.
+- Musique classique : Vivaldi, Beethoven, Dvořák et d'autres compositeurs ne donnaient aucun bloc, et une session autour de Chopin était courte et lente. Quand volume et époque écartent tout, DJ garde les titres les plus proches.
+- Les artistes que Deezer écrit autrement sont trouvés : Korn (KoЯn), The Black Eyed Peas, Ke$ha, Belle & Sebastian, et des compositeurs demandés par leur seul nom.
+
 ## 0.4.0
 
 Ce qui change à l'écoute :

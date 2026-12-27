@@ -69,7 +69,7 @@ if step == "avant":
 
 plugin = next(item for item in call("GET", "/plugins")[1]["plugins"] if item["id"] == "aurral-dj")
 version = plugin.get("version") or plugin["manifest"]["version"]
-check(f"version {version}", (version == "0.3.1") == (step != "nouvelle"), version)
+check(f"version {version}", (version == os.environ["OLD_VERSION"]) == (step != "nouvelle"), version)
 
 if step == "avant":
     saved["playlist"] = start("Steely Dan")

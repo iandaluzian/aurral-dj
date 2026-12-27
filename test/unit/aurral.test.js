@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
 import { test } from "node:test";
-import { openLibrary } from "../../lib/aurral.js";
+import { excludedSongs, openLibrary, playEvents } from "../../lib/aurral.js";
 
 const root = new URL("../../", import.meta.url);
 
@@ -52,4 +52,33 @@ test("bibliothèque injoignable : vide, sans erreur", async (t) => {
   const library = await openLibrary({ userApi: { url: "http://aurral.test", key: "k" } });
   await library.load(["A"]);
   assert.equal(library.has({ artist: "A", title: "B" }), false);
+});
+
+test("tout l'historique d'Aurral est lu, 100 écoutes à la fois, 2100 au plus", async (t) => {
+  let total = 250;
+  t.mock.method(globalThis, "fetch", async (url) => {
+    const query = new URL(url).searchParams;
+    const from = Number(query.get("offset"));
+    const length = Math.max(0, Math.min(100, Number(query.get("limit")), total - from));
+    return new Response(JSON.stringify({ events: Array.from({ length }, (_, i) => ({ id: from + i })) }));
+  });
+  const input = { userApi: { url: "http://aurral.test", key: "k" } };
+  for (const [plays, read] of [
+    [0, 0],
+    [100, 100],
+    [250, 250],
+    [9999, 2100],
+  ]) {
+    total = plays;
+    assert.equal((await playEvents(input)).length, read);
+  }
+});
+
+test("titres exclus des goûts dans Aurral ; route inconnue : aucun", async (t) => {
+  const input = { userApi: { url: "http://aurral.test", key: "k" } };
+  let answer = new Response(JSON.stringify(['track:["bill evans","peace piece"]', "playlist:12"]));
+  t.mock.method(globalThis, "fetch", async () => answer);
+  assert.deepEqual([...(await excludedSongs(input))], ["billevans|peacepiece"]);
+  answer = new Response("{}", { status: 404 });
+  assert.equal((await excludedSongs(input)).size, 0);
 });

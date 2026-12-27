@@ -135,3 +135,25 @@ test("demande libre : les playlists des rédacteurs d'abord, sans Noël ni autre
   assert.equal(count("Top K-Pop", "kpop"), 1);
   assert.equal(count("Dubstep Essentials", "dub"), 0);
 });
+
+test("un artiste que Deezer écrit autrement est trouvé", async () => {
+  const names = ["KoЯn", "Black Eyed Peas", "Kesha", "Belle and Sebastian", "The Chicks", "System of a Down"];
+  const data = names.map((name, id) => ({ id: id + 1, name, nb_fan: 50_000 }));
+  const { deezer } = fakeDeezer({ "/search/artist": { data } });
+  const asked = ["Korn", "The Black Eyed Peas", "Ke$ha", "Belle & Sebastian", "Dixie Chicks"];
+  for (const [index, name] of asked.entries()) assert.equal((await deezer.artist(name))?.id, index + 1, name);
+  assert.equal(await deezer.artist("Down"), null);
+});
+
+test("un compositeur que la recherche de Deezer ne donne pas est trouvé par sa fiche", async () => {
+  const card = (id, name) => ({ id, name, nb_fan: 9000 });
+  const { deezer } = fakeDeezer({
+    "/artist/309998": card(309998, "Pyotr Ilyich Tchaikovsky"),
+    "/artist/5866": card(5866, "Johann Pachelbel"),
+    "/search/artist": { data: [card(1, "Tchaikovsky Trio"), card(2, "Pachelbel Orchestra")] },
+  });
+  for (const name of ["Tchaikovsky", "Pyotr Ilyich Tchaikovsky", "Tchaïkovski", "Piotr Ilitch Tchaïkovski"])
+    assert.equal((await deezer.artist(name))?.id, 309998, name);
+  assert.equal((await deezer.artist("Pachelbel"))?.sure, true);
+  assert.equal(await deezer.artist("Tchaikovsky Quartet"), null);
+});

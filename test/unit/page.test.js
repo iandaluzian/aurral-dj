@@ -5,6 +5,7 @@ import path from "node:path";
 import { test } from "node:test";
 import plugin, { checkText } from "../../index.js";
 import { MISFITS_KEPT } from "../../lib/config.js";
+import { keepSessions } from "../../lib/history.js";
 import { saveCheck } from "../../lib/listening.js";
 import { loadState, updateState } from "../../lib/state.js";
 import manifest from "../../manifest.json" with { type: "json" };
@@ -147,3 +148,56 @@ test("le manifeste propose les mêmes raisons que le code", async () => {
   assert.deepEqual(Object.fromEntries(field.options.map(({ value, label }) => [value, label])), MISFIT_REASONS);
   assert.ok(manifest.uses.every((line) => line.length <= 80));
 });
+
+test("page des sessions passées : dans les limites d'Aurral, avec la session d'avant la mise à jour", () =>
+  withInput(async (input) => {
+    checkLimits(await plugin.page({ ...input, page: "history" }));
+    await fill(input);
+    const { session } = await loadState(input);
+    await keepSessions(
+      input,
+      Array.from({ length: 15 }, (_, i) => ({ ...session, at: 100 + i })),
+    );
+    const page = await plugin.page({ ...input, page: "history" });
+    checkLimits(page);
+    assert.equal(page.sections.length, 10);
+    assert.deepEqual(page.sections[0].items[0].actions[0].payload, { at: 5, block: 0 });
+  }));
+
+test("Save block : une nouvelle playlist, sans téléchargement ; bloc inconnu refusé", (t) =>
+  withInput(async (input) => {
+    await fill(input);
+    const sent = [];
+    t.mock.method(globalThis, "fetch", async (_url, options) => {
+      if (options.body) sent.push(JSON.parse(options.body));
+      return new Response(JSON.stringify({ playlistId: "neuve" }));
+    });
+    const call = { ...input, userApi: { url: "http://aurral.test", key: "k" } };
+    const result = await plugin.actions.save({ ...call, payload: { at: 5, block: 1 } });
+    assert.equal(result.destination.playlistId, "neuve");
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].downloadMissing, false);
+    assert.equal(sent[0].tracks.length, 5);
+    const page = await plugin.page({ ...input, page: "history" });
+    assert.match(page.sections[0].items[1].detail, /^Saved\./);
+    await assert.rejects(plugin.actions.save({ ...call, payload: { at: 4, block: 1 } }), /too old/);
+    assert.equal((await loadState(input)).playlistId, "p");
+  }));
+
+test("départs en un geste : absents au début, sans artiste bloqué", () =>
+  withInput(async (input) => {
+    const quick = async () => (await plugin.page(input)).sections.find(({ id }) => id === "quick")?.items ?? [];
+    assert.deepEqual(await quick(), []);
+    await updateState(input, (state) => {
+      state.starts = { artist: { id: 1, name: "Vulfpeck" }, year: 2019, fresh: true };
+    });
+    checkLimits(await plugin.page(input));
+    assert.deepEqual(
+      (await quick()).map(({ title }) => title),
+      ["Around Vulfpeck", "Back to 2019", "Nearly all new"],
+    );
+    await updateState(input, (state) => {
+      state.blocked = [{ name: "Vulfpeck" }];
+    });
+    assert.equal((await quick()).length, 2);
+  }));

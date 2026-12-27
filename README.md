@@ -44,14 +44,16 @@ Open **Library > DJ** and press **Start**. DJ opens a playlist: press play there
 - **Artist, genre or mood**: leave it empty for a surprise, or type `Steely Dan` or `reggae`.
 - **New music**: how much you want to discover.
 - **Next block**: jump to the first song of the next block.
-- **More like this** / **Never this artist** / **Bad mix**: on each block. Songs of a bad mix, and songs you skip early, stay away for 60 days.
+- **Quick starts**: an artist you're playing now, a past year, or nearly all new, in one press.
+- **Past sessions**: your last 10 sessions. **Save block** keeps a block as a normal playlist, without downloading anything.
+- **More like this** / **Never this artist** / **Bad mix**: on each block. Songs of a bad mix, and songs you skip early, stay away for 60 days. A song you know well needs two skips. The reasons "Too familiar" and "Too much I don't know" change how much new music comes next.
 - **Playback**: how many recent songs played in full. **Check playback** tests 24 songs and explains what went wrong.
 
-A new session replaces the previous DJ playlist, so save the songs you like first.
+A new session replaces the previous DJ playlist, unless you renamed it or added people to it. Rename it to keep it.
 
 ## Privacy
 
-Your Spotify files stay on your server. DJ sends only artist names, song titles and what you type to Deezer's public search, and only artist names and titles of popular songs to ListenBrainz, to learn which songs people play together. ReccoBeats only gets public song codes (ISRC), to give their tempo, key and energy. None of them is told when or how often you play something. What you skip and what plays in full is only kept on your server. Spotify's files also contain your IP addresses; DJ never uses them.
+Your Spotify files stay on your server. DJ sends only artist names, song titles and what you type to Deezer's public search, and only artist names and titles of popular songs to ListenBrainz, to learn which songs people play together. ReccoBeats only gets public song codes (ISRC), to give their tempo, key and energy. None of them is told when or how often you play something. To check that songs play in full, DJ also asks Aurral to look up to 35 songs per session on YouTube (24 for **Check playback**), so YouTube sees those artist names and titles, and your server's address. What you skip and what plays in full is only kept on your server. Spotify's files also contain your IP addresses; DJ never uses them.
 
 ## If something goes wrong
 

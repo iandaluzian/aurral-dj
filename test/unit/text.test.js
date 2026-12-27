@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { nonLatin, norm, SHORT_SONG_SECONDS, songKey, usable } from "../../lib/text.js";
+import { nonLatin, norm, SHORT_SONG_SECONDS, sameWork, songKey, usable } from "../../lib/text.js";
 
 test("norm ignore accents, ponctuation, parenthèses et versions", () => {
   assert.equal(norm("Beyoncé"), "beyonce");
@@ -86,4 +86,10 @@ test("durée, artiste et Noël", () => {
   assert.equal(usable(song("Peg", 200, "Karaoke Universe")), false);
   assert.equal(usable({ title: "Peg", seconds: 200 }), false);
   assert.equal(usable(song("Christmas in L.A."), { christmas: true }), true);
+});
+
+test("sameWork : la même œuvre par deux interprètes, pas deux morceaux d'une même suite", () => {
+  assert.ok(sameWork("Canon in D", "Canon & Gigue in D Major, P. 37 : Pachelbel: Canon"));
+  assert.ok(!sameWork("Swan Lake, Op. 20: No. 1", "Swan Lake, Op. 20: Valse"));
+  assert.ok(!sameWork("I Want You", "I Want You Back"));
 });

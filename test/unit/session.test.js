@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildSession, prepareNext } from "../../lib/session.js";
+import { emptyListening } from "../../lib/listening.js";
+import { buildSession, isEcho, prepareNext, shareFor, withoutDisliked } from "../../lib/session.js";
 import { buildTaste } from "../../lib/taste.js";
 import { norm, songKey } from "../../lib/text.js";
 import { mulberry32 } from "../random.js";
@@ -276,4 +277,39 @@ test("l'artiste demandé reste dans la session, même avec un bloc de 4 titres",
   });
   const asked = session.find((block) => block.seed.name === "Artiste 0");
   assert.equal(asked?.tracks.length, 4);
+});
+
+test("un bloc se fait même quand volume et époque varient beaucoup, comme en classique", async () => {
+  const track = async (id) => ({ gain: id % 100 ? -30 : -10, year: 1950 + (id % 70), bpm: 0, isrc: null });
+  const sound = { prepare: async () => {}, of: () => null };
+  const session = await build({ deezer: { ...deezer, track, top: async (id) => [song(id, 0)] }, sound });
+  assert.equal(session[0]?.seed.name, "Artiste 0");
+  assert.equal(session[0].tracks.length, 5);
+});
+
+test("Bad mix : le motif déplace la part de nouveautés d'un cran", () => {
+  const mark = (why, days = 1) => ({ why, at: Date.now() - days * 86_400_000 });
+  assert.equal(shareFor("balanced"), 0.6);
+  assert.ok(shareFor("balanced", [mark("unknown"), mark("unknown")]) === shareFor("balanced", [mark("unknown")]));
+  assert.ok(shareFor("balanced", [mark("unknown")]) < 0.6);
+  assert.ok(shareFor("balanced", [mark("familiar")]) > 0.6);
+  assert.equal(shareFor("balanced", [mark("familiar", 61), mark("odd")]), 0.6);
+});
+
+test("la session préparée perd les artistes passés ou mal notés depuis", () => {
+  const next = { at: 100, seeds: ["Un", "Deux", "Trois", "Quatre"].map((name) => ({ seed: { id: 1, name } })) };
+  const listening = { ...emptyListening(), skips: { "un|x": 150, "deux|x": 50 } };
+  const misfits = [{ at: 150, songs: [{ artist: "Trois", title: "y" }] }];
+  assert.deepEqual(
+    withoutDisliked(next, listening, misfits).seeds.map(({ seed }) => seed.name),
+    ["Deux", "Quatre"],
+  );
+  assert.equal(withoutDisliked(null, listening), null);
+});
+
+test("isEcho : seulement juste après la proposition de DJ", () => {
+  assert.equal(isEcho(undefined, 10), false);
+  assert.equal(isEcho(5, 10), true);
+  assert.equal(isEcho(11, 10), false);
+  assert.equal(isEcho(0, 3 * 86_400_000), false);
 });

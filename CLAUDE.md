@@ -10,6 +10,7 @@ Le dépôt est **public** : aucune donnée personnelle, aucun export Spotify, au
 - `lib/session.js` : construit une session. `lib/blocks.js` : notes et ordre des titres. `lib/config.js` : tous les réglages.
 - `lib/aurral.js` : seul fichier qui appelle Aurral. `lib/deezer.js`, `lib/listenbrainz.js`, `lib/reccobeats.js` : un fichier par service.
 - `lib/playability.js` : un titre se lit-il en entier ? `lib/listening.js` : ce qui a été joué ou passé. `lib/player.js` : bloc suivant, lecture aléatoire.
+- `lib/history.js` : sessions passées et « Save block ».
 - `lib/taste.js`, `lib/text.js`, `lib/state.js` : goûts, noms et titres, fichiers enregistrés.
 - `manifest.json` : à la racine, car Aurral installe depuis le lien GitHub. Aucune dépendance (Aurral n'installe aucun paquet).
 - `README.md` / `README.fr.md` : à garder identiques sur le fond. `CHANGELOG.md` : une section par version.
@@ -57,13 +58,16 @@ La référence est `backend/services/plugins/plugin-api.md` dans le dépôt d'Au
 3. **Bloc** (`buildBlock`) : un titre d'ancrage, puis des titres que des playlists publiques, les radios Deezer ou ListenBrainz mettent à côté. Un titre par artiste. Énergie et époque peuvent écarter un titre ; tempo et tonalité ne font que départager.
 4. **Ordre** : `smoothOrder` dans un bloc, `orderBlocks` entre les blocs.
 5. **Vérification** : chaque titre est cherché comme le lecteur le fera. Sans version entière, il est remplacé.
-6. **Écartés 60 jours** : titres passés (2 à 35 s, puis titre suivant de la session) et blocs « Bad mix ».
-7. **Demande** : artiste précis si connu ou suivi (20 000 fans), sinon titres des playlists des rédacteurs de Deezer (`themeLists`), qui n'arrivent qu'après 20 playlists d'inconnus dans la recherche ; à défaut, titres communs à plusieurs playlists publiques.
+6. **Mémoire** : `served.json` (titres proposés : leur écoute dans les 2 jours compte 0,6), `openers` dans `state.json` (4 sessions, poids 0,1), motifs des « Bad mix » (`shareFor`).
+7. **Écartés 60 jours** : titres passés (2 à 35 s, puis titre suivant de la session) et blocs « Bad mix ».
+8. **Demande** : artiste précis si connu ou suivi (20 000 fans), sinon titres des playlists des rédacteurs de Deezer (`themeLists`), qui n'arrivent qu'après 20 playlists d'inconnus dans la recherche ; à défaut, titres communs à plusieurs playlists publiques.
 
 Pièges déjà rencontrés :
 
 - Deezer romanise les noms japonais (ヨルシカ = Yorushika) : toujours comparer avec `artistKey`, pas `norm`.
 - Homonymes : un titre écouté confirme l'artiste.
+- Noms écrits autrement (KoЯn, The Black Eyed Peas) : `looseName` ; autre nom : `deezerName` ; compositeurs que la recherche ne donne pas : `composerId`, par identifiant.
+- Classique : les fiches sont celles des interprètes, volume et époque varient beaucoup. Sans bloc entier, `LOOSE_FIT` les ignore.
 - Karaoké, reprises, live et « usines à reprises » : `JUNK` et `JUNK_ARTIST`.
 - L'historique garde le titre original, Deezer parfois le titre anglais : la correspondance par titre en rate.
 - Deezer n'a pas de radio par titre, et `bpm` manque souvent : tempo, tonalité et volume viennent de ReccoBeats, par code ISRC. Ses tonalités sont moyennement fiables (47 sur 65 à un pas ou moins), d'où leur poids faible.

@@ -1,6 +1,7 @@
 // Vérifie avec le vrai lecteur d'Aurral, dans un navigateur, ce que disent les événements et ce
 // que font les commandes. Usage : npm run player [-- <partie>]
-// Chaque partie a son propre Aurral jetable : elles tournent en même temps.
+// Chaque partie a son propre Aurral jetable. Celles qui construisent une session se suivent : ensemble,
+// elles dépasseraient le quota de Deezer, qu'un vrai serveur ne partage pas. Les autres tournent en même temps.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
@@ -241,7 +242,8 @@ const parts = {
     assert.equal(now.isShuffleEnabled, false);
     const at = titles.indexOf(now.track.title);
     await player.command("next");
-    await player.plays(titles[(at + 1) % titles.length]);
+    // Du dernier titre, « next » revient au premier, en pause (vérifié plus haut)
+    await player.reaches(titles[(at + 1) % titles.length], at === titles.length - 1 ? "paused" : "playing");
     ok("lecture aléatoire coupée : le titre suivant est celui de la playlist");
     assert.equal((await player.events()).at(-1).shuffle, false);
   },
@@ -423,7 +425,18 @@ else if (flag === "--part") {
   }
 } else {
   const chosen = flag ? [flag] : Object.keys(parts);
-  const codes = await Promise.all(chosen.map(run));
+  const codes = [];
+  let line = Promise.resolve();
+  await Promise.all(
+    chosen.map((part, index) => {
+      const work = async () => {
+        codes[index] = await run(part, index);
+      };
+      if (part === "events" || part === "commands") return work();
+      line = line.then(work);
+      return line;
+    }),
+  );
   const failed = chosen.filter((_, index) => codes[index] !== 0);
   console.log(failed.length ? `\nFAIL ${failed.join(", ")}` : "\nOK");
   process.exitCode = failed.length ? 1 : 0;
