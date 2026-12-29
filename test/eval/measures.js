@@ -50,7 +50,7 @@ export const gainOf = ({ gain }) => (typeof gain === "number" && gain !== 0 && g
 const steps = (values) =>
   values.slice(1).flatMap((value, i) => (value === null || values[i] === null ? [] : [Math.abs(value - values[i])]));
 
-/** Playlists publiques autour d'un artiste, numérotées : le plugin voit les paires, le juge les impaires. */
+/** Playlists publiques autour d'un artiste, numérotées : le plugin voit les paires des 20 premières, le juge toutes les autres. */
 export function keptLists(found, tracksOf, seedId) {
   return found.flatMap((list, number) => {
     const tracks = tracksOf(list.id);
@@ -59,10 +59,13 @@ export function keptLists(found, tracksOf, seedId) {
     const own = counts.get(seedId) ?? 0;
     const others = Math.max(0, ...[...counts].filter(([id]) => id !== seedId).map(([, count]) => count));
     const keep = own >= 1 && own <= tracks.length * 0.5 && counts.size >= 6 && others <= tracks.length * 0.34;
-    return keep ? [{ number, artists: new Set(tracks.map(({ artist }) => norm(artist.name))) }] : [];
+    return keep ? [{ id: list.id, number, artists: new Set(tracks.map(({ artist }) => norm(artist.name))) }] : [];
   });
 }
-export function eligibleLists(lists) {
+/**
+ * Les 20 premières playlists utilisables : celles que le plugin lit. `more` : la suite, qu'il ne lit jamais.
+ */
+export function eligibleLists(lists, more = false) {
   const owners = new Set();
   return lists
     .filter((list) => {
@@ -70,13 +73,18 @@ export function eligibleLists(lists) {
       owners.add(list.user?.id);
       return true;
     })
-    .slice(0, 20);
+    .slice(...(more ? [20] : [0, 20]));
 }
 
-/** Mesure un bloc. `details` : fiches Deezer des titres ; `judges` : playlists impaires. */
+// Une seule playlist peut mettre deux artistes ensemble par hasard
+const JUDGES_AGREE = 2;
+
+/** Mesure un bloc. `details` : fiches Deezer des titres ; `judges` : playlists que le plugin n'a pas vues. */
 export function measureBlock(songs, { details, judges, minimum }) {
   const others = songs.slice(1);
-  const supported = others.filter((song) => judges.some((list) => list.artists.has(norm(song.artist))));
+  const supported = others.filter(
+    (song) => judges.filter((list) => list.artists.has(norm(song.artist))).length >= JUDGES_AGREE,
+  );
   return {
     complete: songs.length === 5 && new Set(songs.map((song) => norm(song.artist))).size === 5,
     junk: songs.flatMap((song) => {

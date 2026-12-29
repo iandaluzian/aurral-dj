@@ -1,5 +1,17 @@
 # Journal des versions
 
+## 0.7.0
+
+- **Change direction** : refaire la session en plus calme, plus animé, plus familier, ou partir ailleurs. DJ garde la demande en cours, sauf pour « Something else ». Il crée une nouvelle playlist, sur laquelle il faut lancer la lecture.
+- **Once more** : une découverte de DJ écoutée au moins à moitié revient, 5 jours après, puis 14, puis 30, avec des titres qui vont avec elle. Une par session au plus, pas deux sessions de suite, jamais un titre passé.
+- Moins de sauts du très calme au très fort, dans un bloc et entre deux blocs. Avant, une session sur deux avait un grand saut.
+- Moins de ballades juste après un titre de rock rapide : DJ lit environ 40 playlists publiques de ballades, tous les 14 jours, après un Start. L'effet commence donc à la deuxième session.
+- Demander plusieurs fois le même genre donne encore une session : DJ manquait de titres dès la deuxième fois. Les titres récents reviennent alors, les plus anciens d'abord, jamais un titre passé. Un petit genre se répète donc plus vite.
+- Musique classique : Mahler, Elgar, Holst, Wagner et d'autres donnent enfin une session, et la même œuvre ne revient plus sous un autre nom dans un bloc.
+- Les chants de Noël sans le mot « Christmas » (« Silver Bells ») restent de côté, sauf si on demande Noël.
+- Un titre proposé plusieurs fois par DJ ne compte plus comme un choix de l'auditeur.
+- Un nom d'artiste très long n'empêche plus d'ouvrir Past sessions.
+
 ## 0.6.0
 
 - DJ lit plus de playlists publiques par artiste : la moitié des titres d'ancrage n'étaient dans aucune.

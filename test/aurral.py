@@ -214,6 +214,37 @@ if history:
         result = action("quick", payload=item["actions"][0]["payload"])
         check(f"départ {item['id']}", result[0] == 200, result)
         print([block["title"] for block in saved_session()["blocks"]])
+for to in ("calmer", "livelier", "familiar", "else"):
+    began = time.time()
+    before = saved_session()
+    result = action("turn", values={"to": to})
+    if to == "else" and not history:
+        # Les écoutes de test ne connaissent qu'un artiste
+        check("Change direction, else", result[0] == 200 or "enough of your taste" in str(result[1]), result)
+        continue
+    check(f"Change direction, {to}, en {time.time() - began:.0f} s", result[0] == 200 and time.time() - began < 90, result)
+    made = saved_session()
+    check(f"  {made['request']} : {len(made['blocks'])} blocs", made["at"] != before["at"] and len(made["blocks"]) >= 4, made)
+check("direction inconnue refusée", action("turn", values={"to": "x"})[0] >= 400)
+
+if history:
+    # Une découverte de DJ écoutée il y a 10 jours revient dans la session suivante. Un titre que la doublure de YouTube connaît
+    known = any('"Rainbow In The Dark"' in open(file, encoding="utf8").read() for file in glob.glob(f"{history}/*.json"))
+    check("titre d'essai absent de l'historique", not known)
+    users = os.path.dirname(state_file)
+    file = f"{users}/served.json"
+    old = int((time.time() - 10 * 86400) * 1000)
+    served = json.load(open(file))
+    served["dio|rainbowinthedark"] = old
+    json.dump(served, open(file, "w"))
+    played = {"trackId": "find", "artist": "Dio", "title": "Rainbow In The Dark", "playedAt": old + 3600000}
+    check("écoute de la découverte", call("POST", "/play-events", played)[0] == 201)
+    if os.path.exists(f"{users}/next.json"):
+        os.remove(f"{users}/next.json")
+    result = start()
+    check("session avec la découverte", result[0] == 200, result)
+    titles = [block["title"] for block in saved_session()["blocks"]]
+    check("la découverte revient", "Once more: Rainbow In The Dark" in titles, titles)
 result = action("check")
 check("Check playback", result[0] == 200 and result[1]["message"].startswith("24 songs"), result)
 # Aurral écrit les messages d'un plugin dans son fichier journal, pas sur la console
@@ -221,7 +252,7 @@ with open(f"{data}/logs/aurral.log") as log:
     lines = [json.loads(line)["msg"] for line in log if "session {" in line]
 print("\n".join(lines))
 heard = json.loads(lines[-1].removeprefix("session "))
-check("tout l'historique d'Aurral lu", heard["plays"] == 150 and heard["excluded"] == 1, heard)
+check("tout l'historique d'Aurral lu", heard["plays"] == (151 if history else 150) and heard["excluded"] == 1, heard)
 served = json.load(open(state_file.replace("state.json", "served.json")))
 check("titres proposés par DJ retenus", len(served) >= 25, len(served))
 check("artistes de départ retenus, 4 sessions", 1 <= len(json.load(open(state_file))["openers"]) <= 4)

@@ -44,6 +44,8 @@ Ouvre **Library > DJ** et clique sur **Start**. DJ ouvre une playlist : lance la
 - **Artist, genre or mood** : laisse vide pour une surprise, ou tape `Steely Dan` ou `reggae`.
 - **New music** : la part de découvertes.
 - **Next block** : passe au premier titre du bloc suivant.
+- **Change direction** : plus calme (Calmer), plus animé (Livelier), plus familier (More familiar) ou autre chose (Something else). DJ crée une nouvelle playlist : lance la lecture dessus.
+- **Once more** : une découverte que tu as écoutée revient dans une autre session, après 5 jours, puis 14, puis 30.
 - **Quick starts** : un artiste du moment, une année passée ou presque que du nouveau, en un geste.
 - **Past sessions** : tes 10 dernières sessions. **Save block** garde un bloc comme playlist normale, sans rien télécharger.
 - **More like this** / **Never this artist** / **Bad mix** : sur chaque bloc. Les titres d'un bloc raté, et ceux que tu passes vite, ne reviennent pas avant 60 jours. Un titre que tu connais bien demande deux passages. Les raisons « Too familiar » et « Too much I don't know » changent la part de découvertes ensuite.

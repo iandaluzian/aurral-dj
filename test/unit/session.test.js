@@ -1,7 +1,25 @@
 import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { test } from "node:test";
+import { DAY } from "../../lib/config.js";
 import { emptyListening } from "../../lib/listening.js";
-import { buildSession, isEcho, prepareNext, shareFor, withoutDisliked } from "../../lib/session.js";
+import { createChecker } from "../../lib/playability.js";
+import {
+  buildSession,
+  changeDirection,
+  inMood,
+  isEcho,
+  loadTaste,
+  prepareNext,
+  readySeeds,
+  saveServed,
+  shareFor,
+  withFind,
+  withoutDisliked,
+} from "../../lib/session.js";
+import { updateState } from "../../lib/state.js";
 import { buildTaste } from "../../lib/taste.js";
 import { norm, songKey } from "../../lib/text.js";
 import { mulberry32 } from "../random.js";
@@ -30,6 +48,8 @@ const deezer = {
     songs: NAMES.flatMap((_, id) => songsOf(id).map((item) => ({ ...item, n: 1 }))),
     artists: Object.fromEntries(NAMES.map((_, id) => [id, id === seed.id ? 5 : 2])),
   }),
+  find: async (name, title) => songsOf(NAMES.indexOf(name)).find((item) => item.title === title) ?? null,
+  known: async ({ id }) => songsOf(id),
   track: async (id) => ({ gain: -8 - (id % 3), year: 1980 + (id % 7) }),
   // Les artistes tour à tour, comme dans de vraies playlists
   theme: async () => Array.from({ length: 10 }, (_, n) => NAMES.map((_name, id) => song(id, n))).flat(),
@@ -97,6 +117,16 @@ test("les blocs vérifiés passent devant", async () => {
   const session = await build({ checker: fakeChecker((item) => (item.artist === "Artiste 0" ? "unknown" : "full")) });
   assert.equal(session.at(-1).seed.name, "Artiste 0");
   assert.ok(all(session.slice(0, -1)).every((item) => item.status === "full"));
+});
+
+test("peu de recherches : un bloc vérifié ouvre quand même la session", async () => {
+  let left = 12;
+  const session = await build({
+    request: "ambiance",
+    checker: fakeChecker(() => (left-- > 0 ? "full" : "unknown")),
+  });
+  assert.ok(session[0].tracks.every((item) => item.status === "full"));
+  assert.ok(all(session).some((item) => item.status === "unknown"));
 });
 
 test("recherches arrêtées : la session se fait quand même", async () => {
@@ -321,4 +351,262 @@ test("isEcho : seulement juste après la proposition de DJ", () => {
   assert.equal(isEcho(5, 10), true);
   assert.equal(isEcho(11, 10), false);
   assert.equal(isEcho(0, 3 * 86_400_000), false);
+});
+
+// ---------- Découvertes qui reviennent ----------
+
+const NOW = Date.UTC(2026, 11, 26);
+// Un auditeur qui connaît 12 de ces artistes
+const listener = () =>
+  buildTaste({
+    now: NOW,
+    plays: Array.from({ length: 12 }, (_, i) => i).flatMap((id) =>
+      Array.from({ length: 6 }, (_, n) => ({
+        artist: NAMES[id],
+        title: `Titre ${id} ${n}`,
+        at: NOW - (n + 1) * DAY,
+        ms: 200_000,
+      })),
+    ),
+  });
+
+test("une découverte écoutée ouvre le deuxième bloc, même parmi les titres récents", async () => {
+  const find = { artist: "Artiste 30", title: "Titre 30 9" };
+  const avoid = new Set([songKey(find.artist, find.title)]);
+  const session = await build({ request: "", taste: listener(), now: NOW, find, avoid });
+  const block = session.find(({ kind }) => kind === "again");
+  assert.equal(session.length, 5);
+  assert.equal(block.tracks[0].title, find.title);
+  assert.equal(block.title, "Once more: Titre 30 9");
+  assert.equal(session.filter(({ kind }) => kind === "again").length, 1);
+});
+
+test("découverte absente de Deezer : la session se fait sans elle", async () => {
+  const seeds = [1, 2, 3].map((id) => ({ seed: artist(id), kind: "taste", year: null }));
+  assert.deepEqual(await withFind(deezer, seeds, { artist: "Artiste 30", title: "Inconnu" }), seeds);
+  assert.deepEqual(await withFind(deezer, seeds, null), seeds);
+  const kinds = (await withFind(deezer, seeds, { artist: "Artiste 2", title: "Titre 2 1" })).map(({ kind }) => kind);
+  assert.deepEqual(kinds, ["taste", "again", "taste"]);
+});
+
+test("session préparée : la découverte est gardée, un fichier abîmé est ignoré", async () => {
+  const taste = listener();
+  const find = { artist: "Artiste 30", title: "Titre 30 9" };
+  const next = await prepareNext({
+    deezer: /** @type {any} */ (deezer),
+    taste,
+    blocked: new Set(),
+    avoid: new Set(),
+    find,
+    now: NOW,
+    draw: 5,
+  });
+  const saved = { ...JSON.parse(JSON.stringify(next)), at: Date.now() };
+  const ready = readySeeds(taste, new Set(), saved);
+  assert.equal(ready.find(({ kind }) => kind === "again").again.title, find.title);
+  const session = await build({ request: "", taste, next: saved, random: undefined, now: NOW });
+  assert.equal(session.find(({ kind }) => kind === "again").tracks[0].title, find.title);
+  for (const item of saved.seeds) if (item.kind === "again") item.again = "abîmé";
+  assert.ok(readySeeds(taste, new Set(), saved).every(({ kind }) => kind !== "again"));
+});
+
+test("session préparée : une découverte déjà rejouée entre-temps ne revient pas tout de suite", async () => {
+  const taste = listener();
+  const find = { artist: "Artiste 30", title: "Titre 30 9" };
+  const options = { deezer: /** @type {any} */ (deezer), taste, blocked: new Set(), avoid: new Set(), draw: 5 };
+  const next = { ...(await prepareNext({ ...options, find, now: NOW })), at: Date.now() };
+  const kinds = async (more) =>
+    (await build({ request: "", taste, next, random: undefined, now: NOW, ...more })).map(({ kind }) => kind);
+  assert.ok((await kinds({ find })).includes("again"));
+  // Rejouée par « Change direction » : elle attend de nouveau son tour, et elle est dans les titres récents
+  const played = { find: null, avoid: new Set([songKey(find.artist, find.title)]) };
+  assert.ok(!(await kinds(played)).includes("again"));
+  assert.equal((await kinds(played)).length, 5);
+});
+
+/** Un Aurral qui n'a que ces écoutes. */
+async function withPlays(t, events, work) {
+  t.mock.method(globalThis, "fetch", async (url) => {
+    const body = String(url).includes("/play-events?") ? { events } : [];
+    return new Response(JSON.stringify(body));
+  });
+  const dataFolder = await mkdtemp(path.join(tmpdir(), "dj-"));
+  try {
+    await work({ dataFolder, user: { id: 1, username: "x" }, userApi: { url: "http://aurral.test/api", key: "k" } });
+  } finally {
+    await rm(dataFolder, { recursive: true });
+  }
+}
+
+test("proposé deux fois : la première écoute reste celle d'un titre de DJ", (t) => {
+  const events = [
+    { id: 1, artist: "A", title: "B", playedAt: NOW + 1000 },
+    { id: 2, artist: "A", title: "B", playedAt: NOW + 20 * DAY },
+    { id: 3, artist: "C", title: "D", playedAt: NOW },
+  ];
+  return withPlays(t, events, async (input) => {
+    const key = songKey("A", "B");
+    await saveServed(input, [key], NOW);
+    await saveServed(input, [key], NOW + 20 * DAY - 1000);
+    const { finds } = await loadTaste(input, { needed: true });
+    assert.equal(finds.echoes.length, 2);
+    assert.deepEqual([...finds.chosen], [songKey("C", "D")]);
+  });
+});
+
+// ---------- Change direction ----------
+
+// Énergie selon l'artiste, sans rapport avec sa place parmi les voisins
+const energyOf = (id) => ((id * 17) % 40) / 40;
+const sound = /** @type {any} */ ({
+  prepare: async () => {},
+  of: ({ artistId }) => ({ bpm: 100, key: null, mode: null, gain: -8, energy: energyOf(artistId), dance: 0.5 }),
+});
+const energy = (session) => all(session).reduce((sum, item) => sum + energyOf(item.artistId), 0) / all(session).length;
+
+for (const request of ["", "Artiste 20", "ambiance"])
+  test(`plus calme, plus animé (${request || "surprise"})`, async () => {
+    const taste = buildTaste({
+      now: NOW,
+      plays: NAMES.flatMap((name, id) =>
+        Array.from({ length: 4 }, (_, n) => ({ artist: name, title: `Titre ${id} ${n}`, at: NOW - DAY, ms: 200_000 })),
+      ),
+    });
+    const [calm, normal, lively] = await Promise.all(
+      [-1, 0, 1].map((mood) => build({ request, taste, sound, mood, now: NOW })),
+    );
+    assert.equal(all(calm).length, 25);
+    assert.equal(all(lively).length, 25);
+    assert.ok(energy(calm) < energy(normal) - 0.05, `${energy(calm)} ${energy(normal)}`);
+    assert.ok(energy(lively) > energy(normal) + 0.05, `${energy(lively)} ${energy(normal)}`);
+  });
+
+test("inMood : 8 artistes, dans leur ordre ; énergie inconnue en dernier", async () => {
+  // Énergies : 0,75 0,85 0,625 0,7 0,55 0,4 0,25 0,1 0,95 0,8
+  const seeds = [30, 2, 25, 4, 6, 8, 10, 12, 14, 16].map((id) => ({ seed: artist(id) }));
+  const ids = (list) => list.map(({ seed }) => seed.id);
+  assert.deepEqual(ids(await inMood({ deezer, sound }, seeds, -1)), [30, 25, 4, 6, 8, 10, 12, 16]);
+  assert.deepEqual(ids(await inMood({ deezer, sound }, seeds, 1)), [30, 2, 25, 4, 6, 8, 14, 16]);
+  assert.equal(await inMood({ deezer, sound }, seeds, 0), seeds);
+  const partly = { ...sound, of: (song) => (song.artistId === 12 ? null : sound.of(song)) };
+  assert.ok(!ids(await inMood({ deezer, sound: partly }, seeds, -1)).includes(12));
+});
+
+test("plus familier : aucun bloc de découvertes", async () => {
+  const session = await build({ request: "", taste: listener(), now: NOW, familiar: true, discovery: 0.25 });
+  assert.equal(session.length, 5);
+  assert.ok(session.every(({ kind }) => kind !== "new"));
+});
+
+test("ailleurs, mais tout est voisin : une session quand même", async () => {
+  const away = [
+    { id: 1, name: NAMES[1] },
+    { id: null, name: "Autre" },
+  ];
+  assert.equal((await build({ request: "", taste: listener(), now: NOW, away })).length, 5);
+});
+
+test("Change direction : direction inconnue ou aucune session", (t) =>
+  withPlays(t, [], async (input) => {
+    await assert.rejects(changeDirection(input, "constructor"), /Choose a direction/);
+    await assert.rejects(changeDirection(input, "calmer"), /Start a session first/);
+    // Une session d'une version plus ancienne : sans goûts, « ailleurs » le dit clairement
+    await updateState(input, (state) => {
+      state.session = { at: 1, request: "reggae", blocks: [{ seed: null, title: "x", detail: "y", tracks: [] }] };
+    });
+    await assert.rejects(changeDirection(input, "else"), /doesn't know your taste/);
+  }));
+
+test("Change direction : la découverte à rejouer suit la direction, ou attend", async () => {
+  const find = { artist: "Artiste 30", title: "Titre 30 9" }; // énergie 0,75
+  const has = async (more) =>
+    (await build({ request: "", taste: listener(), now: NOW, sound, find, ...more })).some(
+      ({ kind }) => kind === "again",
+    );
+  assert.equal(await has({ mood: 0 }), true);
+  assert.equal(await has({ mood: 1 }), true);
+  assert.equal(await has({ mood: -1 }), false);
+  // « Something else » : pas l'artiste qu'on vient de quitter
+  assert.equal(await has({ away: [{ id: 30, name: "Artiste 30" }] }), false);
+});
+
+test("ailleurs, avec 3 artistes connus : les autres blocs partent d'artistes nouveaux", async () => {
+  const taste = buildTaste({
+    now: NOW,
+    plays: [0, 1, 2].flatMap((id) =>
+      Array.from({ length: 6 }, (_, n) => ({
+        artist: NAMES[id],
+        title: `Titre ${id} ${n}`,
+        at: NOW - DAY,
+        ms: 200_000,
+      })),
+    ),
+  });
+  // La session en cours : ces 3 artistes, et 9 voisins
+  const away = Array.from({ length: 12 }, (_, id) => ({ id: null, name: NAMES[id] }));
+  const session = await build({ request: "", taste, now: NOW, away });
+  assert.equal(session.length, 5);
+  const seeds = session.map(({ seed }) => seed.id).filter((id) => id > 2);
+  assert.ok(seeds.length && seeds.every((id) => id >= 12), String(seeds));
+});
+
+test("genre demandé plusieurs fois : assez de titres à chaque fois, jamais un titre passé", async () => {
+  const theme = async () => (await deezer.theme()).filter(({ id }) => id % 100 < 1); // 40 titres, un par artiste
+  const options = { request: "ambiance", deezer: /** @type {any} */ ({ ...deezer, theme }) };
+  const skipped = songKey(NAMES[7], "Titre 7 0");
+  let spent = [];
+  for (let turn = 0; turn < 4; turn += 1) {
+    const session = await build({ ...options, spent, avoid: new Set([skipped, ...spent]) });
+    const keys = all(session).map((item) => songKey(item.artist, item.title));
+    assert.ok(session.length >= 4, `session ${turn + 1} : ${session.length} blocs`);
+    assert.ok(!keys.includes(skipped));
+    spent = [...keys, ...spent];
+  }
+});
+
+test("genre épuisé : les recherches YouTube vont à la session gardée, pas aux essais", async () => {
+  const theme = async () => (await deezer.theme()).filter(({ id }) => id % 100 < 1);
+  const options = { request: "ambiance", deezer: /** @type {any} */ ({ ...deezer, theme }) };
+  const spent = all(await build(options)).map((item) => songKey(item.artist, item.title));
+  const checker = createChecker({ ask: async () => ({ status: 204, ms: 900 }), sleep: async () => {} });
+  const session = await build({ ...options, spent, avoid: new Set(spent), checker });
+  assert.equal(session.length, 5);
+  assert.ok(session[0].tracks.every(({ status }) => status === "full"));
+  const kept = new Set(all(session).map((item) => songKey(item.artist, item.title)));
+  assert.ok(Object.keys(checker.learned).every((key) => kept.has(key)));
+});
+
+test("compositeur : ses œuvres sont aux noms des interprètes, et il a quand même un bloc", async () => {
+  // Comme Mahler sur Deezer : aucun titre à son propre nom
+  const works = Array.from({ length: 6 }, (_, n) => ({ ...song(1 + n, 0), title: `Composer: Sonate ${"abcdef"[n]}` }));
+  const composer = {
+    ...deezer,
+    artist: async () => ({ ...artist(0), name: "Great Composer" }),
+    top: async () => works,
+  };
+  const session = await build({ deezer: composer, request: "Great Composer", blocks: 1 });
+  assert.equal(session.length, 1);
+  assert.equal(session[0].seed.name, "Great Composer");
+  assert.match(session[0].tracks[0].title, /^Composer: /);
+  const names = all(session).map((item) => item.artist);
+  assert.equal(new Set(names).size, names.length);
+});
+
+test("compositeur : deux de ses œuvres plutôt qu'un bloc court, jamais la même deux fois", async () => {
+  // Tous les titres proposés sont du même compositeur
+  const named = (value) => {
+    if (Array.isArray(value)) return value.map(named);
+    if (!value || typeof value !== "object" || value instanceof Map || value instanceof Set) return value;
+    const copy = Object.fromEntries(Object.entries(value).map(([name, item]) => [name, named(item)]));
+    return copy.title && copy.artist ? { ...copy, title: `Composer: ${copy.title}` } : copy;
+  };
+  const wrapped = Object.fromEntries(
+    Object.entries(deezer).map(([name, item]) => [
+      name,
+      typeof item === "function" ? async (...args) => named(await item(...args)) : item,
+    ]),
+  );
+  const session = await build({ deezer: wrapped, blocks: 1 });
+  assert.equal(session[0].tracks.length, 5);
+  assert.ok(session[0].tracks.every((item) => item.title.startsWith("Composer: ")));
 });

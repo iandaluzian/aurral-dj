@@ -12,7 +12,7 @@ import { clipsNow, fullRate, loadListening, recordPlayback, saveCheck } from "./
 import { diagnose } from "./lib/playability.js";
 import { nextBlock } from "./lib/player.js";
 import { createReccoBeats } from "./lib/reccobeats.js";
-import { runSession, spotifyFolder } from "./lib/session.js";
+import { changeDirection, runSession, spotifyFolder } from "./lib/session.js";
 import { loadState, updateState } from "./lib/state.js";
 import { spotifyFiles } from "./lib/taste.js";
 import { norm } from "./lib/text.js";
@@ -121,7 +121,8 @@ async function historyPage(input) {
       ? sessions.map(({ at, request, blocks }, number) => ({
           type: "links",
           id: `session-${number}`,
-          title: `${day(at)}, ${request || "surprise"}`,
+          // Aurral refuse la page au-delà de 120 : un long nom d'artiste, puis « calmer, more familiar »
+          title: `${day(at)}, ${request || "surprise"}`.slice(0, 120),
           items: blocks.map((block, index) => ({
             id: `block-${number}-${index}`,
             title: block.title.slice(0, 200),
@@ -301,7 +302,12 @@ const plugin = {
       header: {
         title: "DJ",
         detail: "Short blocks of songs that fit together. Nothing is downloaded.",
-        ...(state.session && { actions: [{ id: "next", label: "Next block" }] }),
+        ...(state.session && {
+          actions: [
+            { id: "next", label: "Next block" },
+            { id: "turn", label: "Change direction" },
+          ],
+        }),
         ...(state.playlistId && { destination: { type: "playlist", playlistId: state.playlistId } }),
       },
       sections,
@@ -310,6 +316,7 @@ const plugin = {
 
   actions: {
     next: (input) => nextBlock(input),
+    turn: (input) => changeDirection(input, String(input.values?.to ?? "")),
     start: (input) =>
       runSession(input, {
         request: String(input.values?.request ?? "")

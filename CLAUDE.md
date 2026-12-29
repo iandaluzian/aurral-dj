@@ -25,7 +25,7 @@ Node >= 26.15. Lancer les suites une par une : ensemble, elles se gênent.
 - `npm run e2e` : un vrai Aurral 3.5.2 jetable. `STUB_PREVIEWS=1` remplace YouTube ; un dossier d'historique en argument teste aussi les goûts ; `AURRAL_VERSION=v3.x.y` teste une autre version.
 - `npm run player` : le vrai lecteur, dans un navigateur.
 - `npm run upgrade` : de 0.3.1 à cette version, et retour.
-- `npm run eval` : mesures E1 à E5 sur 12 artistes. `-- --record` enregistre les réponses manquantes.
+- `npm run eval` : mesures E1 à E5 sur 12 artistes. `-- --record` enregistre les réponses manquantes. E3 : au moins 2 playlists que DJ ne lit jamais mettent l'artiste à côté ; la mesure échoue s'il en lit une. Ses notes ne se comparent pas à celles d'avant la 0.7.
 - `npm run eval -- --tastes` : les mêmes mesures sur 36 artistes de 12 genres qui n’ont pas servi aux réglages. Sans seuil ; `--version 0.3.1` pour comparer.
 - `npm run blind` : page de comparaison à l'aveugle avec 0.3.1. Ne pas ouvrir la clé avant les réponses.
 - `npm run release-check` : tout, avant une publication.
@@ -56,18 +56,22 @@ La référence est `backend/services/plugins/plugin-api.md` dans le dépôt d'Au
 1. **Goûts** (`buildTaste`) : écoutes Spotify et Aurral, plus titres likés. Chaque écoute complète (90 s) s'estompe seule, de moitié en 120 jours. Racine carrée par titre, pour que les titres en boucle n'écrasent pas le reste.
 2. **Artistes de départ** (`chooseSeeds`) : `recent`, `taste`, `throwback` (une année passée), `new`, `forgotten` (plus de 180 jours).
 3. **Bloc** (`buildBlock`) : un titre d'ancrage, puis des titres que des playlists publiques, les radios Deezer ou ListenBrainz mettent à côté. Un titre par artiste. Énergie et époque peuvent écarter un titre ; tempo et tonalité ne font que départager.
-4. **Ordre** : `smoothOrder` dans un bloc, `orderBlocks` entre les blocs.
-5. **Vérification** : les titres des premiers blocs (`CHECK_MAX` recherches) sont cherchés comme le lecteur le fera. Sans version entière, ils sont remplacés. Aurral oublie la réponse après 5 minutes, et une rafale peut faire refuser le serveur par YouTube (page « Sorry… », 403 après 6 s) : ne pas remonter ce nombre sans compter les requêtes.
-6. **Mémoire** : `served.json` (titres proposés : leur écoute dans les 2 jours compte 0,6), `openers` dans `state.json` (4 sessions, poids 0,1), motifs des « Bad mix » (`shareFor`).
-7. **Écartés 60 jours** : titres passés (2 à 35 s, puis titre suivant de la session) et blocs « Bad mix ».
-8. **Demande** : artiste précis si connu ou suivi (20 000 fans), sinon titres des playlists des rédacteurs de Deezer (`themeLists`), qui n'arrivent qu'après 20 playlists d'inconnus dans la recherche ; à défaut, titres communs à plusieurs playlists publiques.
+4. **Ordre** : `smoothOrder` dans un bloc, `orderBlocks` entre les blocs. `calm` sépare le calme du fort mieux que l'énergie seule. Un bloc vérifié ouvre la session ; ne pas grouper tous les blocs vérifiés devant : une session sur deux sautait alors du très calme au très fort.
+5. **Direction** (`changeDirection`) : `session.from` garde ce qui était demandé. `mood` (-1 ou 1) choisit parmi 24 artistes (`inMood`), puis pèse sur l'ancrage et les titres. `away` écarte les artistes de la session et leurs voisins.
+6. **Découvertes qui reviennent** (`findToReplay`, `withFind`) : un bloc `again`, construit en deuxième puis placé comme les autres. `served-before.json` garde les dates d'avant, sinon leur écoute passerait pour un choix.
+7. **Vérification** : les titres des premiers blocs (`CHECK_MAX` recherches) sont cherchés comme le lecteur le fera. Sans version entière, ils sont remplacés. Aurral oublie la réponse après 5 minutes, et une rafale peut faire refuser le serveur par YouTube (page « Sorry… », 403 après 6 s) : ne pas remonter ce nombre sans compter les requêtes.
+8. **Mémoire** : `served.json` (titres proposés : leur écoute dans les 2 jours compte 0,6), `openers` dans `state.json` (4 sessions, poids 0,1), motifs des « Bad mix » (`shareFor`).
+9. **Écartés 60 jours** : titres passés (2 à 35 s, puis titre suivant de la session) et blocs « Bad mix ».
+10. **Demande** : artiste précis si connu ou suivi (20 000 fans), sinon titres des playlists des rédacteurs de Deezer (`themeLists`), qui n'arrivent qu'après 20 playlists d'inconnus dans la recherche ; à défaut, titres communs à plusieurs playlists publiques. Un genre qui n'a plus assez de titres reprend les titres récents (`SPENT_KEPT`) : les essais se font sans recherche YouTube, sinon le premier bloc n'est plus vérifié.
 
 Pièges déjà rencontrés :
 
 - Deezer romanise les noms japonais (ヨルシカ = Yorushika) : toujours comparer avec `artistKey`, pas `norm`.
+- La recherche Deezer `artist:"X"` seule ne trouve presque rien ; avec `track:"Y"`, elle marche.
 - Homonymes : un titre écouté confirme l'artiste.
 - Noms écrits autrement (KoЯn, The Black Eyed Peas) : `looseName` ; autre nom : `deezerName` ; compositeurs que la recherche ne donne pas : `composerId`, par identifiant.
 - Classique : les fiches sont celles des interprètes, volume et époque varient beaucoup. Sans bloc entier, `LOOSE_FIT` les ignore.
+- Classique : le compositeur n'est souvent que dans le titre (« Mozart: Requiem »), lu par `composerOf`. Un bloc varie les compositeurs quand il le peut.
 - Karaoké, reprises, live et « usines à reprises » : `JUNK` et `JUNK_ARTIST`.
 - L'historique garde le titre original, Deezer parfois le titre anglais : la correspondance par titre en rate.
 - Deezer n'a pas de radio par titre, et `bpm` manque souvent : tempo, tonalité et volume viennent de ReccoBeats, par code ISRC. Ses tonalités sont moyennement fiables (47 sur 65 à un pas ou moins), d'où leur poids faible.

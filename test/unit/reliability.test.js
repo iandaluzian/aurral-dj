@@ -11,6 +11,7 @@ import * as listening from "../../lib/listening.js";
 import * as sessions from "../../lib/session.js";
 import * as states from "../../lib/state.js";
 import * as tastes from "../../lib/taste.js";
+import { songKey } from "../../lib/text.js";
 
 // Une vraie milliseconde par pas d'horloge : le disque, lui, ne va pas plus vite
 const wait = setTimeout;
@@ -66,7 +67,15 @@ async function fakeWorld(t, { answer = null, deezer = null } = {}) {
     }
   });
   const dataFolder = await mkdtemp(path.join(tmpdir(), "dj-"));
-  t.after(() => rm(dataFolder, { recursive: true, force: true }));
+  // Réessayé : la préparation de la session suivante peut finir d'écrire à ce moment-là
+  t.after(async () => {
+    for (let left = 20; left; left -= 1)
+      try {
+        return await rm(dataFolder, { recursive: true, force: true });
+      } catch {
+        await breathe();
+      }
+  });
   const sent = [];
   let calls = 0;
   let created = 0;
@@ -374,4 +383,105 @@ test("« emo » est un genre, pas l'artiste du même nom", async (t) => {
   t.after(() => ARTISTS.pop());
   await fast(sessions.runSession(input, { request: "emo" }));
   assert.match((await states.loadState(input)).session?.blocks[0].title ?? "", /^Emo, part/);
+});
+
+test("découverte : un favori écrit en japonais dans l'historique n'en est pas une", async (t) => {
+  const day = 86_400_000;
+  const known = { id: 40, name: "Artiste 40", nb_fan: 50_000 };
+  const { input, fast } = await fakeWorld(t, {
+    // Deezer romanise : ヨルシカ est la fiche « Artiste 40 »
+    deezer: (url) =>
+      url.pathname === "/search/artist" && url.searchParams.get("q") === "ヨルシカ"
+        ? { data: [known] }
+        : url.pathname === "/search" && /Artiste 40/.test(url.searchParams.get("q") ?? "")
+          ? { data: [songOf(known, 3)] }
+          : null,
+    answer: (route) =>
+      route === "GET /play-events"
+        ? json({
+            events: [
+              { id: "dj", artist: "Artiste 40", title: "Titre 40 3", playedAt: clock - 8 * day + 1000 },
+              ...Array.from({ length: 30 }, (_, i) => ({
+                id: i,
+                artist: i < 5 ? "ヨルシカ" : `Artiste ${1 + (i % 9)}`,
+                title: i < 5 ? "Titre 40 3" : `Titre ${1 + (i % 9)} 1`,
+                playedAt: clock - (20 + i) * day,
+              })),
+            ],
+          })
+        : null,
+  });
+  await sessions.saveServed(input, [songKey("Artiste 40", "Titre 40 3")], clock - 8 * day);
+  await fast(sessions.runSession(input, {}));
+  const { session } = await states.loadState(input);
+  assert.ok(session?.blocks.length);
+  assert.ok(session.blocks.every(({ kind }) => kind !== "again"));
+});
+
+/** Quelques artistes écoutés, assez en 2015 pour une session de cette année-là. */
+const plays2015 = (route) =>
+  route === "GET /play-events"
+    ? json({
+        events: Array.from({ length: 360 }, (_, i) => ({
+          id: i,
+          artist: `Artiste ${1 + (i % 12)}`,
+          title: `Titre ${1 + (i % 12)} ${i % 10}`,
+          playedAt: Date.UTC(2015, 5, 1) + i * 3_600_000,
+        })),
+      })
+    : null;
+
+test("Change direction après « Never this artist » : la session ne repart pas de lui", async (t) => {
+  const { input, fast } = await fakeWorld(t, { answer: plays2015 });
+  const never = { ...input, payload: { name: "Artiste 1" } };
+  await fast(sessions.runSession(input, { request: "Artiste 1" }));
+  await plugin.actions.never(never);
+  await fast(sessions.changeDirection(input, "calmer"));
+  const { session } = await states.loadState(input);
+  assert.equal(session?.from?.request, "");
+  assert.equal(session?.from?.mood, -1);
+  assert.ok(session?.blocks.every(({ tracks }) => tracks.every(({ artist }) => artist !== "Artiste 1")));
+});
+
+test("Change direction sur une session de la 0.6 : une année reste une année, un artiste reste le bon", async (t) => {
+  const { input, fast } = await fakeWorld(t, { answer: plays2015 });
+  const older = (options) => async () => {
+    await fast(sessions.runSession(input, options));
+    await states.updateState(input, (state) => {
+      delete state.session?.from;
+    });
+    await fast(sessions.changeDirection(input, "livelier"));
+    return (await states.loadState(input)).session;
+  };
+  const year = await older({ year: 2015 })();
+  assert.equal(year?.request, "2015, livelier");
+  assert.ok(year?.blocks.every(({ kind }) => kind === "year"));
+  const artist = await older({ request: "Artiste 1", seedId: { id: 1, name: "Artiste 1" } })();
+  assert.deepEqual(artist?.from?.seedId, { id: 1, name: "Artiste 1" });
+});
+
+test("Calmer sans ReccoBeats : la session se fait, et le message dit qu'elle n'est peut-être pas plus calme", async (t) => {
+  const { input, fast } = await fakeWorld(t);
+  const { message } = await fast(sessions.runSession(input, { request: "Artiste 1" }));
+  assert.doesNotMatch(message, /calm/);
+  const calmer = await fast(sessions.changeDirection(input, "calmer"));
+  assert.match(calmer.message, /Press play\. DJ couldn't tell calm songs from lively ones/);
+});
+
+test("Past sessions : un titre de section ne dépasse jamais les 120 caractères d'Aurral", async (t) => {
+  const { input } = await fakeWorld(t);
+  await states.updateState(input, (state) => {
+    state.session = { at: 1, request: `${"x".repeat(110)}, calmer, more familiar`, blocks: [] };
+  });
+  const page = await plugin.page({ ...input, page: "history" });
+  assert.equal(page?.sections[0].title.length, 120);
+});
+
+test("served-before.json abîmé : les titres proposés sont quand même notés", async (t) => {
+  const { input } = await fakeWorld(t);
+  await states.update(states.userFile(input, "served-before.json"), {}, () => ({ "a|b": 5, "c|d": null }));
+  await sessions.saveServed(input, ["a|b"], 1000);
+  await sessions.saveServed(input, ["a|b"], 2000);
+  assert.deepEqual(await states.readObject(states.userFile(input, "served.json"), {}), { "a|b": 2000 });
+  assert.deepEqual(await states.readObject(states.userFile(input, "served-before.json"), {}), { "a|b": [1000] });
 });

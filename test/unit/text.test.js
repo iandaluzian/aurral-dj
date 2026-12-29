@@ -1,6 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { nonLatin, norm, SHORT_SONG_SECONDS, sameWork, songKey, usable } from "../../lib/text.js";
+import {
+  composedBy,
+  composerId,
+  composerOf,
+  nonLatin,
+  norm,
+  SHORT_SONG_SECONDS,
+  sameWork,
+  songKey,
+  usable,
+} from "../../lib/text.js";
 
 test("norm ignore accents, ponctuation, parenthèses et versions", () => {
   assert.equal(norm("Beyoncé"), "beyonce");
@@ -92,4 +102,69 @@ test("sameWork : la même œuvre par deux interprètes, pas deux morceaux d'une 
   assert.ok(sameWork("Canon in D", "Canon & Gigue in D Major, P. 37 : Pachelbel: Canon"));
   assert.ok(!sameWork("Swan Lake, Op. 20: No. 1", "Swan Lake, Op. 20: Valse"));
   assert.ok(!sameWork("I Want You", "I Want You Back"));
+  assert.ok(!sameWork("Mambo No. 5", "Love Potion No. 9"));
+  // Trouvés trois fois dans le même bloc en 0.7.0
+  assert.ok(sameWork("Canon in D Major", "Pachelbel: Canon in D Major, P.37"));
+  assert.ok(sameWork("Gnossienne No.1", "Satie: Gnossienne No. 1 (Arr. Dyens for Guitar)"));
+  assert.ok(sameWork("Gnossienne No.1", "Gnossienne n°1"));
+  assert.ok(sameWork("Trois Gymnopédies: No. 1, Lent et douloureux", "Satie / Orch. Ducros: Gymnopédie No. 1"));
+  assert.ok(
+    sameWork(
+      'La traviata / Act 2 : Verdi: La traviata / Act 2: "Lunge da lei", Op. 1',
+      'La traviata / Act II : Verdi: La traviata / Act II: "Lunge da lei", Op. 1',
+    ),
+  );
+  assert.ok(sameWork("Für Alina : Pärt: Für Alina: Für Alina", "Pärt: Für Alina (Version 1)"));
+  assert.ok(!sameWork("Gnossienne No.1", "Gnossiennes : Satie: Gnossiennes: No. 3, Lent"));
+});
+
+test("le compositeur est lu dans les titres au nom des interprètes", () => {
+  assert.equal(composerOf("Requiem, K. 626 : Mozart: Requiem, K. 626 - Lacrimosa"), "mozart");
+  assert.equal(composerOf("Cello Suite No. 1 : J.S. Bach: Cello Suite No. 1"), "bach");
+  assert.equal(composerOf("Nabucco / Act II : Verdi: Nabucco / Act II: Tu sul labbro"), "verdi");
+  assert.equal(composerOf("Hysteria"), "");
+  assert.ok(composedBy("Rachmaninoff: Piano Concerto No. 2", "Sergei Rachmaninov"));
+  assert.ok(!composedBy("Mahler: Symphony No. 5", "Edward Elgar"));
+  assert.equal(composerId("Camille Saint-Saëns"), 7692);
+  assert.equal(composerId("Camille Saint-Saens"), 7692);
+  assert.equal(composerId("Richard Wagner"), 10523);
+  assert.equal(composerId("Nikolai Rimsky-Korsakov"), 437166);
+  for (const name of ["Rachmaninoff", "Sergei Rachmaninov", "Sergey Rachmaninow"])
+    assert.equal(composerId(name), 191347, name);
+});
+
+test("les chants de Noël sans le mot « Noël » attendent qu'on les demande", () => {
+  for (const title of [
+    "O Holy Night",
+    "Angels We Have Heard On High",
+    "Carol of the Bells",
+    "Santa Baby",
+    "Sleigh Ride",
+    "Rudolph The Red-Nosed Reindeer",
+    "Adeste Fideles",
+    "Santa Tell Me",
+    "What Are You Doing New Year’s Eve",
+    "Noche De Paz",
+  ])
+    assert.equal(usable({ title, artist: "Andrea Bocelli", seconds: 200 }), false, title);
+  for (const title of [
+    "Oh Carol",
+    "Holy",
+    "Snow (Hey Oh)",
+    "Silent Lucidity",
+    "Santa Monica",
+    "Santa Fe",
+    "My Favorite Things",
+    "La Santa",
+    "Mi Santa (feat. Tomatito)",
+    "Santa",
+    "Pesao (feat. Cartel de Santa)",
+    "Santa De Mi Devoción",
+    "Mi Pueblo Natal",
+    "Cold Outside",
+  ])
+    assert.equal(usable({ title, artist: "Neil Sedaka", seconds: 200 }), true, title);
+  const joy = { title: "Joy To The World", seconds: 200 };
+  assert.equal(usable({ ...joy, artist: "Three Dog Night" }), true, "le tube de 1971");
+  assert.equal(usable({ ...joy, artist: "Yo-Yo Ma" }), false);
 });

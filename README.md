@@ -44,6 +44,8 @@ Open **Library > DJ** and press **Start**. DJ opens a playlist: press play there
 - **Artist, genre or mood**: leave it empty for a surprise, or type `Steely Dan` or `reggae`.
 - **New music**: how much you want to discover.
 - **Next block**: jump to the first song of the next block.
+- **Change direction**: calmer, livelier, more familiar, or something else. DJ makes a new playlist: press play on it.
+- **Once more**: a find you listened to comes back in a later session, after 5 days, then 14, then 30.
 - **Quick starts**: an artist you're playing now, a past year, or nearly all new, in one press.
 - **Past sessions**: your last 10 sessions. **Save block** keeps a block as a normal playlist, without downloading anything.
 - **More like this** / **Never this artist** / **Bad mix**: on each block. Songs of a bad mix, and songs you skip early, stay away for 60 days. A song you know well needs two skips. The reasons "Too familiar" and "Too much I don't know" change how much new music comes next.

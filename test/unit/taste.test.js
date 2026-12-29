@@ -6,6 +6,7 @@ import {
   buildTaste,
   chooseSeeds,
   chooseStarts,
+  findToReplay,
   knows,
   linkNames,
   readSpotifyRows,
@@ -133,4 +134,44 @@ test("départs en un geste : une année assez écoutée, et ses artistes", () =>
   const seeds = seedsOfYear(taste, { year: 2022, count: 8, blocked: new Set(["ancien1"]), random: mulberry32(1) });
   assert.equal(new Set(seeds.map(({ entry }) => entry.key)).size, 8);
   assert.ok(seeds.every(({ entry, year }) => /^ancien[^1]$/.test(entry.key) && year === 2022));
+});
+
+test("findToReplay : 5, 14 puis 30 jours, jamais un titre choisi, passé ou refusé", () => {
+  const now = 1e12;
+  const ago = (days) => now - days * DAY;
+  const find = (days, more = {}) =>
+    findToReplay({
+      echoes: days.map((n) => ({ artist: "A", title: "B", at: ago(n) })),
+      chosen: new Set(),
+      served: {},
+      now,
+      ...more,
+    });
+  assert.equal(find([4]), null);
+  assert.deepEqual(find([6]), { artist: "A", title: "B" });
+  assert.equal(find([20, 10]), null);
+  assert.ok(find([30, 15]));
+  assert.equal(find([90, 60, 29]), null);
+  assert.equal(find([200, 150, 120, 90]), null);
+  // Proposé à nouveau depuis, sans être écouté : attendre encore
+  assert.equal(find([6], { served: { "a|b": ago(1) } }), null);
+  assert.equal(find([6], { chosen: new Set(["a|b"]) }), null);
+  assert.equal(find([6], { away: new Set(["a|b"]) }), null);
+  assert.equal(find([6], { blocked: new Set(["a"]) }), null);
+  const two = [
+    { artist: "A", title: "B", at: ago(6) },
+    { artist: "C", title: "D", at: ago(9) },
+  ];
+  assert.equal(find([], { echoes: two })?.artist, "C");
+});
+
+test("findToReplay : une découverte réécoutée le jour même revient quand même 5 jours après", () => {
+  const ago = (days) => NOW - days * DAY;
+  // Aurral donne la plus récente d'abord
+  const echoes = [6, 6.2, 6.5, 6.9].map((days) => ({ artist: "A", title: "B", at: ago(days) }));
+  const find = (more = {}) => findToReplay({ echoes, chosen: new Set(), served: {}, now: NOW, ...more });
+  assert.deepEqual(find(), { artist: "A", title: "B" });
+  assert.equal(find({ now: ago(2) }), null);
+  // Deux retours distincts comptent toujours pour deux
+  assert.equal(find({ echoes: [...echoes, { artist: "A", title: "B", at: ago(20) }] }), null);
 });

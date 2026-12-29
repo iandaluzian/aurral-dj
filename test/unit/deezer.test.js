@@ -26,6 +26,8 @@ test("playlist gardée : l'artiste y est, sans la remplir", () => {
   const others = { 2: 2, 3: 2, 4: 2, 5: 2, 6: 2 };
   assert.equal(aboutArtist(tracks({ 1: 1, ...others }), 1), true);
   assert.equal(aboutArtist(tracks(others), 1), false, "artiste absent");
+  const played = [...tracks(others), { artistId: 9, title: "Symphony No. 5 : Mahler: Symphony No. 5 - IV" }];
+  assert.equal(aboutArtist(played, 1, "Gustav Mahler"), true, "joué par un orchestre");
   assert.equal(aboutArtist(tracks({ 1: 10, ...others }), 1), true, "la moitié");
   assert.equal(aboutArtist(tracks({ 1: 11, ...others }), 1), false, "plus de la moitié");
 });
@@ -184,4 +186,31 @@ test("un compositeur que la recherche de Deezer ne donne pas est trouvé par sa 
     assert.equal((await deezer.artist(name))?.id, 309998, name);
   assert.equal((await deezer.artist("Pachelbel"))?.sure, true);
   assert.equal(await deezer.artist("Tchaikovsky Quartet"), null);
+});
+
+test("ballades : les titres que 2 inconnus rangent dans une playlist de ballades", async () => {
+  const row = (artist, title) => ({ id: 1, title, duration: 200, artist: { id: 1, name: artist } });
+  const lists = (...items) => ({ data: items.map((item) => ({ nb_tracks: 50, ...item })) });
+  const routes = {
+    "/search/playlist": lists(
+      { id: 1, title: "Rock Ballads", user: { id: 1 } },
+      { id: 2, title: "Power ballads 80s", user: { id: 2 } },
+      { id: 3, title: "Rock", user: { id: 3 } },
+    ),
+    "/playlist/1/tracks": { data: [row("Soundgarden", "Black Hole Sun"), row("Queen", "We Will Rock You")] },
+    "/playlist/2/tracks": { data: [row("Soundgarden", "Black Hole Sun (Remastered)")] },
+    "/playlist/3/tracks": { data: [row("Queen", "We Will Rock You")] },
+  };
+  const cache = {};
+  const { calls, deezer } = fakeDeezer(routes, { cache });
+  const song = { artist: "Soundgarden", title: "Black Hole Sun" };
+  assert.equal(deezer.balladLists(song), 0);
+  assert.equal(calls.length, 0, "jamais attendu pendant une session");
+  await deezer.ballads();
+  assert.equal(deezer.balladLists(song), 2);
+  assert.equal(deezer.balladLists({ artist: "Queen", title: "We Will Rock You" }), 0);
+  assert.ok(!calls.includes("/playlist/3/tracks"));
+  // Un cache abîmé ne casse rien
+  cache.ballads.value = "?";
+  assert.equal(deezer.balladLists(song), 0);
 });

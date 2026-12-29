@@ -40,28 +40,47 @@ async function get(route, params = {}) {
   }
 }
 
-// Le plugin ne voit que les playlists paires : les impaires le jugent
+// Le plugin ne voit que les playlists paires parmi les 20 premières : toutes les autres le jugent
 const evenLists = (deezer) => ({
   ...deezer,
   lists: (seed) => deezer.lists(seed, { keep: (number) => number % 2 === 0 }),
 });
 
+/** Un `fetch` qui note dans `read` les playlists demandées. */
+const watched = (read) => {
+  const answer = replay.forRun();
+  return (url, init) => {
+    const id = /\/playlist\/(\d+)\/tracks/.exec(String(url))?.[1];
+    if (id) read.add(Number(id));
+    return answer(url, init);
+  };
+};
+
 async function evaluateSeed({ name, genre }) {
   const taste = plugin.buildTaste({ plays: [], now: NOW });
   const seed = await plugin.createDeezer({ fetchImpl: replay.forRun(), now: () => NOW }).artist(name);
   if (!seed) throw new Error(`artist not found: ${name}`);
-  const found = eligibleLists(await get("/search/playlist", { q: name, limit: 50 }));
-  const contents = new Map(
-    await Promise.all(found.map(async (list) => [list.id, await get(`/playlist/${list.id}/tracks`, { limit: 100 })])),
+  const pages = await Promise.all([
+    get("/search/playlist", { q: name, limit: 50 }),
+    ...[50, 100].map((index) => get("/search/playlist", { q: name, limit: 50, index })),
+  ]);
+  const found = eligibleLists(pages[0]);
+  // Avec les seules impaires, il restait 1 à 6 juges par artiste : la note mesurait surtout leur nombre
+  const unseen = eligibleLists(pages.flat(), true);
+  const contents = new Map();
+  await Promise.all(
+    [...found, ...unseen].map(async ({ id }) => contents.set(id, await get(`/playlist/${id}/tracks`, { limit: 100 }))),
   );
-  const kept = keptLists(found, (id) => contents.get(id).filter((track) => track.artist), seed.id);
-  const judges = kept.filter((list) => list.number % 2 === 1);
+  const tracksOf = (id) => contents.get(id).filter((track) => track.artist);
+  const kept = keptLists(found, tracksOf, seed.id);
+  const judges = [...kept.filter((list) => list.number % 2 === 1), ...keptLists(unseen, tracksOf, seed.id)];
   const top = (await get(`/artist/${seed.id}/top`, { limit: 50 })).filter((track) => track.duration >= 120);
   const minimum = top.length < 5 ? 90 : 120;
+  const read = new Set();
   const blocks = await Promise.all(
     RANDOM_SEEDS.map(async (number) => {
       const block = await plugin.buildBlock({
-        deezer: evenLists(plugin.createDeezer({ fetchImpl: replay.forRun(), now: () => NOW })),
+        deezer: evenLists(plugin.createDeezer({ fetchImpl: watched(read), now: () => NOW })),
         taste,
         seed,
         kind: "taste",
@@ -83,7 +102,10 @@ async function evaluateSeed({ name, genre }) {
       return { name, genre, number, songs, details, ...measureBlock(songs, { details, judges, minimum }) };
     }),
   );
-  return { name, genre, id: seed.id, kept: kept.length, judges: judges.length, blocks };
+  // Le tri des playlists est écrit deux fois, ici et dans le plugin : s'ils s'écartent, le plugin se jugerait lui-même
+  const seen = judges.filter(({ id }) => read.has(id)).length;
+  if (seen) throw new Error(`${seen} judging playlists were read by the plugin`);
+  return { name, genre, id: seed.id, kept: kept.length, judges, blocks };
 }
 
 const results = await Promise.all(
@@ -110,7 +132,7 @@ if (options.verbose)
   }
 for (const result of results)
   if ("kept" in result)
-    console.log(`${result.name} (${result.id}) : ${result.kept} playlists gardées, dont ${result.judges} juges`);
+    console.log(`${result.name} (${result.id}) : ${result.kept} playlists lues, ${result.judges.length} juges`);
 
 const summary = (list) => ({
   complete: list.filter((block) => block.complete).length,
@@ -130,6 +152,13 @@ if (options.tastes)
     line(genre, summary(blocks.filter((block) => block.genre === genre)));
 const total = summary(blocks);
 line(`${blocks.length} blocs`, total);
+// Témoin : les blocs d'un artiste jugés par les playlists d'un artiste d'un autre genre. Une note proche de l'autre ne mesurerait rien
+const groups = results.flatMap((result) => ("blocks" in result ? [result] : []));
+const swapped = groups.flatMap(({ genre, blocks: own }, i) => {
+  const other = [...groups.slice(i), ...groups].find((group) => group.genre !== genre);
+  return own.map(({ songs, details }) => measureBlock(songs, { details, judges: other?.judges ?? [], minimum: 0 }));
+});
+console.log(`E3 témoin : ${mean(swapped.map((block) => block.support)).toFixed(3)}`);
 for (const text of new Set(blocks.flatMap((block) => block.junk))) console.log(`  E2 : ${text}`);
 if (options.record) console.log(`${replay.stats.recorded} réponses enregistrées`);
 

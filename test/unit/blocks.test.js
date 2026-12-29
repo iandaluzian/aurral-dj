@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   artistScore,
   besideScore,
+  calm,
   chooseFour,
   fitOf,
   jolt,
@@ -183,6 +184,27 @@ test("ambiance : une ballade ne suit pas un titre énergique, l'inconnu ne compt
   assert.equal(moodGap(hard, { ...hard, dance: 0.8 }), 0);
 });
 
+test("calme : une ballade de hard rock ne suit pas un titre rapide, même avec une énergie moyenne", () => {
+  // Mesures de ReccoBeats
+  const fast = { energy: 0.89, acoustic: 0, dance: 0.46 }; // « Decadence Dance »
+  const ballad = { energy: 0.65, acoustic: 0.35, dance: 0.44 }; // « Wind Of Change »
+  const other = { energy: 0.98, acoustic: 0.03, dance: 0.44 }; // « Welcome To The Jungle »
+  const [slow, quick] = [Number(calm(ballad)), Number(calm(fast))];
+  assert.ok(slow > 0.6 && quick < 0.1, `${slow} et ${quick}`);
+  // Même citée avec l'ancrage par toutes les playlists, la ballade n'atteint pas le minimum
+  assert.equal(fitOf(1.5, 0, ballad, fast).enough, false);
+  assert.equal(fitOf(1.5, 0, other, fast).enough, true);
+  assert.equal(calm({ energy: 0.5, acoustic: null, dance: 0.5 }), null);
+  // « Black Hole Sun » : ReccoBeats la prend pour un titre rapide, des playlists de ballades la connaissent
+  const wrong = { energy: 0.71, acoustic: 0, dance: 0.36 };
+  assert.ok(Number(calm(wrong)) < 0.4);
+  assert.equal(fitOf(1.5, 0, { ...wrong, ballad: 2 }, fast).enough, false);
+  assert.ok(Number(calm({ energy: null, acoustic: null, dance: null, ballad: 2 })) > 0.7);
+  // Un tube très rapide dans 2 playlists de ballades reste rapide
+  assert.ok(Number(calm({ ...fast, ballad: 2 })) < 0.1);
+  assert.ok(Number(calm({ ...fast, ballad: 3 })) > 0.7);
+});
+
 test("une mesure de volume absurde n'écarte pas tous les voisins", () => {
   const near = { gain: -8, year: 2024 };
   assert.ok(penalty(near, { gain: -32, year: 2024 }) <= 0.5);
@@ -201,4 +223,36 @@ test("un bloc finit par le titre qui mène au bloc suivant, sans changer d'ancra
   assert.deepEqual(linkBlocks([]), []);
   // Rien à gagner : l'ordre choisi dans le bloc ne bouge pas
   assert.deepEqual(linkBlocks([slow, { tracks: [at(126)] }])[0].tracks, slow.tracks);
+});
+
+const mood = (name, energy, from) => ({
+  name,
+  around: new Set(Array.from({ length: 40 }, (_, i) => from + i)),
+  tracks: [0, 1, 2, 3, 4].map(() => ({ energy, acoustic: 1 - energy, dance: 0.5 })),
+});
+
+test("ordre des blocs : jamais du très calme au très fort quand un bloc entre les deux existe", () => {
+  // « heavy » et « chill » ont les mêmes artistes autour d'eux : le genre seul les mettait côte à côte
+  const blocks = [mood("heavy", 0.97, 0), mood("chill", 0.2, 0), mood("groove", 0.75, 100)];
+  const names = orderBlocks(blocks, (item) => item.around).map((item) => item.name);
+  assert.equal(names[1], "groove", names.join(", "));
+  // Titre sans mesure : la moyenne de son bloc le remplace
+  const unknown = blocks.map((item) => ({ ...item, tracks: [{}, ...item.tracks.slice(1)] }));
+  assert.equal(orderBlocks(unknown, (item) => item.around)[1].name, "groove");
+});
+
+test("ordre des blocs : un bloc vérifié ouvre la session, les autres se placent librement", () => {
+  const blocks = [mood("groove", 0.75, 0), mood("heavy", 0.97, 0), mood("chill", 0.2, 0)];
+  const names = (sure) =>
+    orderBlocks(
+      blocks,
+      (item) => item.around,
+      null,
+      (item) => sure.includes(item.name),
+    ).map((item) => item.name);
+  // Les deux blocs vérifiés ne se suivent pas forcément : « groove » passe entre eux
+  assert.deepEqual(names(["heavy", "chill"]).slice(1, 2), ["groove"]);
+  assert.equal(names(["chill"])[0], "chill");
+  assert.equal(names(["groove"])[0], "groove");
+  assert.equal(names([]).length, 3);
 });

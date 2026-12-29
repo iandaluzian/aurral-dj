@@ -1,7 +1,7 @@
 {
   "id": "aurral-dj",
   "name": "DJ",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "api": 2,
   "requires": ["pages", "homePages", "userAccess"],
   "description": "Builds listening sessions in short blocks of songs that fit together, mixing your favourites with new finds. Nothing is downloaded.",
@@ -21,6 +21,38 @@
       "id": "next",
       "label": "Next block",
       "target": "page"
+    },
+    {
+      "id": "turn",
+      "label": "Change direction",
+      "target": "page",
+      "fields": [
+        {
+          "key": "to",
+          "label": "Direction",
+          "help": "DJ makes a new playlist. Press play on it.",
+          "type": "select",
+          "required": true,
+          "options": [
+            {
+              "value": "calmer",
+              "label": "Calmer"
+            },
+            {
+              "value": "livelier",
+              "label": "Livelier"
+            },
+            {
+              "value": "familiar",
+              "label": "More familiar"
+            },
+            {
+              "value": "else",
+              "label": "Something else"
+            }
+          ]
+        }
+      ]
     },
     {
       "id": "start",
